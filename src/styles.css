@@ -48,3 +48,5 @@ form{display:grid;gap:14px}form .chips{margin:0}.field{display:grid;gap:4px;alig
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{aside,.tabs,.noprint,h1,.toast{display:none!important}.shell{display:block}main{padding:0;max-width:none}.report{border:0;padding:0}}
 .hint{text-align:center;margin-top:12px}.tools button{color:inherit}
+.right{text-align:right}.line{display:block}.phone{color:var(--brand);font-weight:500}.link{border:0;background:none;padding:0;min-height:32px;font-weight:700;text-align:left}.card.scroll{padding:10px 18px}.gap{margin-top:12px}
+.side{margin-top:22px}.side>h2{margin:18px 0 8px}.side .row>b{font-size:1.2rem}.group{border-top:1px solid var(--line);padding:4px 0 10px;margin-top:6px}.ghead{display:flex;width:100%;border:0;border-radius:0;background:none;padding:4px 0;color:inherit;justify-content:flex-start}.ghead>span{flex:1;text-align:left}.ghead>b{white-space:nowrap}.ghead[aria-expanded=true] svg{transform:rotate(180deg)}

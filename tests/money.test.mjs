@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh } from './engine.mjs'
+import { fresh, sql } from './engine.mjs'
 const settle = (q, term, months, paid, repaid, topup) => q('select settle_loan($1,1,$2,$3,$4,$5,$6)', [term, months, paid, repaid, topup, '2026-04-01'])
 const terms = q => q('select id, principal::float p, arrears::float a, settled s, interest::float i from loan_terms order by id')
 
@@ -34,4 +34,20 @@ test('closed event is locked, one open event', async () => {
   await assert.rejects(q(`insert into cash_entries(event_id,category,payment) values (1,'Food',5)`), /closed/)
   await assert.rejects(settle(q, 1, 3, 45, 0, 0), /closed/)
   await assert.rejects(q('select undo_loan(1)'), /closed/)
+})
+test('correct a principal: interest follows, closed accounts keep the cash given', async () => {
+  const { as, q, db } = await fresh(); await as('9000000001')
+  const edit = (id, p) => q('select edit_loan($1,$2)', [id, p]), row = async id => (await q('select principal::float p, lent::float l from loan_terms where id=$1', [id]))[0]
+  await q('select give_loan(1,1,30000,$1)', ['2026-01-01'])
+  await edit(1, 20000); assert.deepEqual(await row(1), { p: 20000, l: null })   // same event: the cash given is corrected too
+  await assert.rejects(edit(1, 0), /more than zero/)
+  await q('update events set closed=true'); await q(`insert into events(title,event_date,interest_months) values ('E2','2026-05-01',4)`)
+  await edit(1, 25000); await edit(1, 10000); assert.deepEqual(await row(1), { p: 10000, l: 20000 })
+  await q('select settle_loan(1,2,4,600,0,0,$1)', ['2026-05-01'])               // 10000 x 1.5% x 4, interest only
+  const next = (await q('select id, principal::float p, arrears::float a from loan_terms where parent_id=1'))[0]
+  assert.deepEqual([next.p, next.a], [10000, 0])
+  await assert.rejects(edit(1, 5), /already settled/); await assert.rejects(edit(next.id, 5), /Undo the payment first/)
+  await q('update events set closed=true'); await edit(next.id, 9000); assert.deepEqual(await row(next.id), { p: 9000, l: null })
+  await as('9000000002'); await assert.rejects(edit(next.id, 5), /Only an admin/)
+  await db.exec('reset role'); await db.exec(sql('edit_loan.sql')); assert.equal((await row(1)).l, 20000)   // safe to repeat
 })

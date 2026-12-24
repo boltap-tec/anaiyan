@@ -17,6 +17,8 @@ export function dueMonths(d: Data, loan: Loan, ev: Ev) {
   return prev?.id === loan.event_id ? ev.interest_months : Math.max(ev.interest_months, monthsBetween(loan.start_date, ev.event_date))
 }
 export const interestFor = (principal: number, months: number, rate: number) => round2(principal * rate * months / 100)
+/** Cash handed over for a new loan; differs from the principal only when that was corrected after the event closed. */
+const given = (l: Loan) => l.lent ?? l.principal
 export const activeLoans = (d: Data) => d.loan_terms.filter(l => !l.settled)
 export const outstanding = (d: Data) => sum(activeLoans(d).map(l => l.principal))
 export function pendingInterest(d: Data, ev: Ev) {
@@ -29,20 +31,46 @@ export function eventFlow(d: Data, ev: Ev) {
   const manualIn = sum(cash.map(c => c.receipt)), manualOut = sum(cash.map(c => c.payment))
   const paid = ev.legacy ? [] : d.loan_terms.filter(l => l.settled_event_id === ev.id)
   const tax = ev.legacy ? 0 : sum(d.tax_payments.filter(t => t.event_id === ev.id).map(t => t.amount))
+  const late = ev.legacy ? 0 : sum(d.late_tax.filter(x => x.event_id === ev.id).map(x => x.amount))
+  const donated = ev.legacy ? 0 : sum(d.donations.filter(x => x.event_id === ev.id).map(x => x.amount))
   const interest = sum(paid.map(l => l.interest_paid)), repaid = sum(paid.map(l => l.principal_repaid))
-  const lent = ev.legacy ? 0 : sum(paid.map(l => l.topup)) + sum(d.loan_terms.filter(l => l.event_id === ev.id && !l.parent_id).map(l => l.principal))
-  const receipts = manualIn + tax + interest + repaid, payments = manualOut + lent
-  return { manualIn, manualOut, tax, interest, repaid, lent, receipts, payments, net: receipts - payments }
+  const lent = ev.legacy ? 0 : sum(paid.map(l => l.topup)) + sum(d.loan_terms.filter(l => l.event_id === ev.id && !l.parent_id).map(given))
+  const receipts = manualIn + tax + late + donated + interest + repaid, payments = manualOut + lent
+  return { manualIn, manualOut, tax, late, donated, interest, repaid, lent, receipts, payments, net: receipts - payments }
 }
 export const cashInHand = (d: Data) => round2(d.settings[0].opening_cash + sum(d.events.filter(e => !e.legacy).map(e => eventFlow(d, e).net)))
+export type Line = { name: string; note?: string | null; date: string; amount: number }
+export type Group = { auto?: 'taxCollected' | 'lateTax' | 'donations' | 'interestPaid' | 'loanRepaid' | 'loanGiven'; name: string; total: number; lines: Line[] }
+/** Every rupee of an event, grouped by where it came from or went. Group totals always add up to eventFlow. */
+export function eventBook(d: Data, ev: Ev) {
+  const f = eventFlow(d, ev), who = (l: Loan) => d.borrowers.find(b => b.id === l.borrower_id)?.name ?? ''
+  const group = (name: string, lines: Line[], auto?: Group['auto']): Group => { const r = lines.filter(l => l.amount).sort((a, b) => a.date.localeCompare(b.date)); return { auto, name, lines: r, total: round2(sum(r.map(l => l.amount))) } }
+  const typed = (side: 'receipt' | 'payment') => { const rows = d.cash_entries.filter(c => c.event_id === ev.id && c[side]); return [...new Set(rows.map(c => c.category))].map(k => group(k, rows.filter(c => c.category === k).map(c => ({ name: c.remarks ?? '', date: c.entry_date, amount: c[side] })))) }
+  const tidy = (gs: Group[]) => gs.filter(g => g.lines.length).sort((a, b) => b.total - a.total)
+  const auto = !ev.legacy, paid = auto ? d.loan_terms.filter(l => l.settled_event_id === ev.id) : [], on = (l: Loan) => l.paid_on ?? ev.event_date
+  const income = tidy([...(auto ? [
+    group('#tax', d.tax_payments.filter(x => x.event_id === ev.id).map(x => { const m = d.members.find(m => m.id === x.member_id); return { name: m?.name ?? '', note: m?.code, date: x.paid_on, amount: x.amount } }), 'taxCollected'),
+    group('#late', d.late_tax.filter(x => x.event_id === ev.id).map(x => { const m = d.members.find(m => m.id === x.member_id); return { name: m?.name ?? '', note: [m?.code, d.events.find(e => e.id === x.tax_event_id)?.title].filter(Boolean).join(' · '), date: x.paid_on, amount: x.amount } }), 'lateTax'),
+    group('#donations', d.donations.filter(x => x.event_id === ev.id).map(x => ({ name: x.donor, note: x.remarks, date: x.donated_on, amount: x.amount })), 'donations'),
+    group('#interest', paid.map(l => ({ name: who(l), date: on(l), amount: l.interest_paid })), 'interestPaid'),
+    group('#repaid', paid.map(l => ({ name: who(l), date: on(l), amount: l.principal_repaid })), 'loanRepaid')] : []), ...typed('receipt')])
+  const expense = tidy([...(auto ? [group('#lent', [...d.loan_terms.filter(l => l.event_id === ev.id && !l.parent_id).map(l => ({ name: who(l), date: l.start_date, amount: given(l) })), ...paid.map(l => ({ name: who(l), date: on(l), amount: l.topup }))], 'loanGiven')] : []), ...typed('payment')])
+  const list = sortedEvents(d), before = list.slice(0, list.findIndex(e => e.id === ev.id)).filter(e => !e.legacy)
+  const opening = auto ? round2(d.settings[0].opening_cash + sum(before.map(e => eventFlow(d, e).net))) : undefined
+  return { income, expense, receipts: round2(f.receipts), payments: round2(f.payments), net: round2(f.net), opening, closing: opening == null ? undefined : round2(opening + f.net) }
+}
+/** What each member paid for an event, including tax collected after it closed. */
 export function taxRows(d: Data, ev: Ev) {
   const paid = new Map(d.tax_payments.filter(t => t.event_id === ev.id).map(t => [t.member_id, t]))
-  return d.members.filter(m => paid.has(m.id) || (m.active && !ev.closed) || (m.active && m.kind === 'member')).map(member => {
-    const pay = paid.get(member.id), amount = pay?.amount ?? 0
-    const status: 'paid' | 'part' | 'pending' = member.kind === 'other' ? (pay ? 'paid' : 'pending') : !pay ? 'pending' : amount < ev.tax_amount ? 'part' : 'paid'
-    return { member, pay, amount, status, due: member.kind === 'other' ? 0 : Math.max(0, ev.tax_amount - amount) }
+  const lateFor = (id: number) => d.late_tax.filter(x => x.tax_event_id === ev.id && x.member_id === id)
+  return d.members.filter(m => paid.has(m.id) || lateFor(m.id).length || (m.active && !ev.closed) || (m.active && m.kind === 'member')).map(member => {
+    const pay = paid.get(member.id), late = lateFor(member.id), amount = round2((pay?.amount ?? 0) + sum(late.map(x => x.amount)))
+    const status: 'paid' | 'part' | 'pending' = member.kind === 'other' ? (pay ? 'paid' : 'pending') : !pay && !late.length ? 'pending' : amount < ev.tax_amount ? 'part' : 'paid'
+    return { member, pay, late, amount, status, due: member.kind === 'other' ? 0 : round2(Math.max(0, ev.tax_amount - amount)) }
   }).sort((a, b) => a.member.kind.localeCompare(b.member.kind) || a.member.code.localeCompare(b.member.code))
 }
+/** Tax still owed for every event, newest first; events with nothing owed are left out. */
+export const pendingTaxByEvent = (d: Data) => sortedEvents(d).reverse().map(ev => { const rows = taxRows(d, ev).filter(r => r.due > 0); return { ev, rows, total: round2(sum(rows.map(r => r.due))) } }).filter(g => g.rows.length)
 export function waLink(mobile: string | null, text: string) {
   const n = (mobile ?? '').replace(/\D/g, '')
   return `https://wa.me/${n.length === 10 ? '91' + n : n}?text=${encodeURIComponent(text)}`

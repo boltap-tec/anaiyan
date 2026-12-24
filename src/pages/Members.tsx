@@ -1,16 +1,17 @@
 import { useState } from 'react'
 import { MessageCircle, Phone, Plus } from 'lucide-react'
 import { api } from '../api'
-import { openEvent, sortedEvents, waLink } from '../calc'
+import { openEvent, sortedEvents, taxRows, waLink } from '../calc'
 import { day, inr, t } from '../i18n'
 import { useStore } from '../store'
 import type { Member } from '../types'
-import { Avatar, Empty, Field, Form, hit, PhotoInput, SearchBox, Sheet } from '../ui'
+import { Avatar, Chips, Empty, Field, Form, hit, PhotoInput, SearchBox, Sheet } from '../ui'
 export function MembersPage() {
-  const { d, admin } = useStore(), [q, setQ] = useState(''), [id, setId] = useState<number | 'new'>()
-  const list = d.members.filter(m => hit(q, m.name, m.name_en, m.code, m.mobile)).sort((a, b) => +b.active - +a.active || a.kind.localeCompare(b.kind) || a.code.localeCompare(b.code))
+  const { d, admin } = useStore(), [q, setQ] = useState(''), [id, setId] = useState<number | 'new'>(), [show, setShow] = useState<'all' | 'yes' | 'no'>('all')
+  const list = d.members.filter(m => (show === 'all' || (show === 'yes') === !!m.mobile) && hit(q, m.name, m.name_en, m.code, m.mobile)).sort((a, b) => +b.active - +a.active || a.kind.localeCompare(b.kind) || a.code.localeCompare(b.code))
   return <>{admin && <button className="primary wide" onClick={() => setId('new')}><Plus />{t('addMember')}</button>}<SearchBox value={q} onChange={setQ} />
-    <ul className="list">{list.map(m => <li key={m.id}><button className="who" onClick={() => setId(m.id)}><Avatar name={m.name} path={m.photo_path} /><span><b>{m.name}</b><small>{m.code}{m.name_en && ` · ${m.name_en}`}</small></span></button>{!m.active && <span className="tag">{t('inactive')}</span>}{m.mobile && <a className="icon" href={`tel:${m.mobile}`} aria-label={`${t('call')} ${m.name}`}><Phone size={20} /></a>}</li>)}</ul>{!list.length && <Empty />}
+    <Chips value={show} onChange={setShow} options={[['all', `${t('all')} (${d.members.length})`], ['yes', `${t('withNumber')} (${d.members.filter(m => m.mobile).length})`], ['no', `${t('noMobile')} (${d.members.filter(m => !m.mobile).length})`]]} />
+    <ul className="list">{list.map(m => <li key={m.id}><button className="who" onClick={() => setId(m.id)}><Avatar name={m.name} path={m.photo_path} /><span><b>{m.name}</b><small>{m.code}{m.name_en && ` · ${m.name_en}`}</small><small className="phone">{m.mobile ?? t('noMobile')}</small></span></button>{!m.active && <span className="tag">{t('inactive')}</span>}{m.mobile && <a className="icon" href={`tel:${m.mobile}`} aria-label={`${t('call')} ${m.name}`}><Phone size={20} /></a>}</li>)}</ul>{!list.length && <Empty />}
     {id && <MemberSheet key={id} m={id === 'new' ? undefined : d.members.find(m => m.id === id)} onClose={() => setId(undefined)} />}</>
 }
 function MemberSheet({ m, onClose }: { m?: Member; onClose: () => void }) {
@@ -26,5 +27,5 @@ function MemberSheet({ m, onClose }: { m?: Member; onClose: () => void }) {
     : m && <><div className="row"><span>{m.mobile ?? t('noMobile')}</span>{admin && <button onClick={() => setEdit(true)}>{t('edit')}</button>}</div>
       {m.mobile && ev?.message && <a className="wa" target="_blank" rel="noreferrer" href={waLink(m.mobile, ev.message)}><MessageCircle />{t('invite')}</a>}
       {loans.length > 0 && <p>{t('loans')}: <b>{inr(loans.reduce((a, l) => a + l.principal, 0))}</b></p>}
-      <h3>{t('collectShort')}</h3><ol className="time">{sortedEvents(d).reverse().map(e => { const p = d.tax_payments.find(x => x.event_id === e.id && x.member_id === m.id); return <li key={e.id} className={p ? 'now' : ''}><b>{e.title}</b> <small>{p ? `${inr(p.amount)} · ${day(p.paid_on)}` : '–'}</small></li> })}</ol></>}</Sheet>
+      <h3>{t('collectShort')}</h3><ol className="time">{sortedEvents(d).reverse().map(e => { const r = taxRows(d, e).find(x => x.member.id === m.id), p = r?.amount ? { amount: r.amount, paid_on: (r.late.at(-1) ?? r.pay)!.paid_on } : r?.pay; return <li key={e.id} className={p ? 'now' : ''}><b>{e.title}</b> <small>{p ? `${inr(p.amount)} · ${day(p.paid_on)}` : '–'}</small></li> })}</ol></>}</Sheet>
 }

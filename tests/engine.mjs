@@ -8,7 +8,7 @@ export const engine = () => { const db = new PGlite({ extensions: { pgcrypto } }
 after(() => Promise.all(dbs.map(db => db.close())))
 export async function fresh() {
   const db = engine()
-  for (const f of ['local_stub.sql', 'schema.sql', 'logins.sql', 'guards.sql']) await db.exec(sql(f))
+  for (const f of ['local_stub.sql', 'schema.sql', 'logins.sql', 'donations.sql', 'late_tax.sql', 'edit_loan.sql', 'guards.sql']) await db.exec(sql(f))
   await db.exec(`select set_login('9000000001','Admin','admin','secret1'), set_login('9000000002','Viewer','member',null);
     insert into members(code,name) values ('A01','One'),('A02','Two');
     insert into borrowers(name) values ('B1');

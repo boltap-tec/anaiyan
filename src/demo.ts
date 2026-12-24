@@ -4,12 +4,15 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import stub from '../supabase/local_stub.sql?raw'
 import schema from '../supabase/schema.sql?raw'
 import logins from '../supabase/logins.sql?raw'
+import donations from '../supabase/donations.sql?raw'
+import lateTax from '../supabase/late_tax.sql?raw'
+import editLoan from '../supabase/edit_loan.sql?raw'
 import guards from '../supabase/guards.sql?raw'
 import type { Api, AuthEvent } from './api'
 export function demoApi(): Api {
   const ready = (async () => {
     const db = new PGlite({ extensions: { pgcrypto } })
-    await db.exec(stub + schema + logins + `select public.set_login('9000000001', 'Demo admin', 'admin', 'demo123'), public.set_login('9000000002', 'Demo viewer', 'member', null);`)
+    await db.exec(stub + schema + logins + donations + lateTax + editLoan + `select public.set_login('9000000001', 'Demo admin', 'admin', 'demo123'), public.set_login('9000000002', 'Demo viewer', 'member', null);`)
     await db.exec(await (await fetch('/private/seed.sql')).text())
     await db.exec(guards)
     return db

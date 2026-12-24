@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarPlus, HandCoins, Landmark, ReceiptText } from 'lucide-react'
+import { CalendarPlus, Gift, HandCoins, Landmark, ReceiptText } from 'lucide-react'
 import { api } from '../api'
 import { cashInHand, eventFlow, openEvent, outstanding, activeLoans, pendingInterest, taxRows } from '../calc'
 import { day, inr, t } from '../i18n'
@@ -16,7 +16,8 @@ export function HomePage() {
       <dl><div><dt>{t('onLoan')}</dt><dd>{inr(lent)}</dd><small>{activeLoans(d).length} {t('activeLoans')}</small></div><div><dt>{t('totalFund')}</dt><dd>{inr(cash + lent)}</dd></div></dl></section>
     {!ev ? <section className="card start"><CalendarPlus size={36} /><h2>{t('noEvent')}</h2><p>{t('noEventHelp')}</p>{admin && <button className="primary" onClick={() => setDlg('new')}>{t('startEvent')}</button>}</section> : <>
       <section className="card"><div className="row head"><div><h2>{ev.title}</h2><small>{day(ev.event_date)}</small></div>{admin && <span className="btns"><button onClick={() => setDlg('edit')}>{t('edit')}</button><button onClick={() => setDlg('close')}>{t('closeEvent')}</button></span>}</div>
-        <a className="prog" href="#/collect"><span><HandCoins />{t('taxCollected')}</span><b>{inr(flow!.tax)}</b><Bar part={done} whole={rows.length} /><small>{done} / {rows.length} {t('paid')}</small></a>
+        <a className="prog" href="#/collect"><span><HandCoins />{t('taxCollected')}</span><b>{inr(flow!.tax)}</b><Bar part={done} whole={rows.length} /><small>{done} / {rows.length} {t('paid')}{flow!.late > 0 && ` · ${t('lateTax')}: ${inr(flow!.late)}`}</small></a>
+        <a className="prog" href="#/donations"><span><Gift />{t('donations')}</span><b>{inr(flow!.donated)}</b></a>
         <a className="prog" href="#/loans"><span><Landmark />{t('interestPaid')}</span><b>{inr(flow!.interest)}</b><Bar part={flow!.interest} whole={flow!.interest + pend!.amount} /><small>{t('interestPending')}: {inr(pend!.amount)} · {pend!.loans.length}</small></a>
         <a className="prog" href="#/cash"><span><ReceiptText />{t('expenses')}</span><b>{inr(flow!.manualOut)}</b></a></section>
       {ev.message && <section className="card"><h3>{t('message')}</h3><p className="msg">{ev.message}</p></section>}</>}

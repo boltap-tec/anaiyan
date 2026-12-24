@@ -6,7 +6,7 @@ const base = () => ({
   settings: [{ monthly_rate: 1.5, opening_cash: 5000 }], members: [{ id: 1, code: 'A01', kind: 'member', active: true }, { id: 2, code: 'A02', kind: 'member', active: true }, { id: 3, code: 'Other', kind: 'other', active: true }],
   events: [{ id: 1, event_date: '2026-05-10', closed: true, legacy: true, interest_months: 3 }, { id: 2, event_date: '2026-12-27', closed: false, legacy: false, interest_months: 7, tax_amount: 500 }],
   tax_payments: [{ event_id: 2, member_id: 1, amount: 500 }, { event_id: 2, member_id: 2, amount: 200 }, { event_id: 1, member_id: 1, amount: 999 }],
-  cash_entries: [{ event_id: 1, receipt: 100000, payment: 0 }, { event_id: 2, receipt: 0, payment: 1000 }], loan_terms: [], borrowers: [], categories: [], app_users: [] })
+  cash_entries: [{ event_id: 1, receipt: 100000, payment: 0 }, { event_id: 2, receipt: 0, payment: 1000 }], loan_terms: [], late_tax: [], donations: [], borrowers: [], categories: [], app_users: [] })
 test('months', () => { assert.equal(c.monthsBetween('2026-01-25', '2026-05-10'), 3); assert.equal(c.monthsBetween('2024-12-29', '2025-05-11'), 4); assert.equal(c.monthsBetween('2026-05-10', '2026-05-01'), 0) })
 test('due months and pending interest', () => {
   const d = base(); d.loan_terms = [loan({ arrears: 50 }), loan({ id: 2, event_id: 2 })]
@@ -17,5 +17,35 @@ test('cash flow: legacy excluded, carried loans not counted as new cash', () => 
   assert.equal(c.cashInHand(d), 5000 + 700 + 3150 + 10000 - 2000 - 4000 - 1000); assert.equal(c.outstanding(d), 26000)
 })
 test('tax status', () => { const d = base(); assert.deepEqual(c.taxRows(d, d.events[1]).map(r => [r.status, r.due]), [['paid', 0], ['part', 300], ['pending', 0]]) })
+test('pending tax event by event', () => {
+  const d = base(); d.events[0].tax_amount = 1000
+  assert.deepEqual(c.pendingTaxByEvent(d).map(g => [g.ev.id, g.rows.map(r => [r.member.id, r.due]), g.total]), [[2, [[2, 300]], 300], [1, [[1, 1], [2, 1000]], 1001]])
+  d.tax_payments.find(x => x.event_id === 2 && x.member_id === 2).amount = 500; assert.deepEqual(c.pendingTaxByEvent(d).map(g => g.ev.id), [1])
+})
+test('old tax collected later: clears the old due, cash counts in the event that received it', () => {
+  const d = base(); d.events[0].tax_amount = 1000; const cash = c.cashInHand(d), old = c.eventBook(d, d.events[0]).receipts
+  d.late_tax = [{ id: 1, tax_event_id: 1, member_id: 2, event_id: 2, amount: 400, paid_on: '2026-12-27' }]
+  const row = () => c.taxRows(d, d.events[0]).find(r => r.member.id === 2)
+  assert.deepEqual([row().status, row().due], ['part', 600]); assert.equal(c.cashInHand(d), cash + 400); assert.equal(c.eventBook(d, d.events[0]).receipts, old)
+  d.tax_payments.forEach(x => { x.paid_on = '2026-12-27' }); d.cash_entries.forEach(x => { x.entry_date = '2026-12-27' })
+  const b = c.eventBook(d, d.events[1]); assert.equal(b.income.find(g => g.auto === 'lateTax').total, 400); assert.equal(b.income.reduce((a, g) => a + g.total, 0), b.receipts)
+  d.late_tax.push({ id: 2, tax_event_id: 1, member_id: 2, event_id: 2, amount: 600, paid_on: '2026-12-28' }); assert.deepEqual([row().status, row().due], ['paid', 0])
+})
 test('whatsapp number', () => assert.match(c.waLink('90000 00001', 'a b'), /wa\.me\/919000000001\?text=a%20b/))
 test('mobile clean-up', () => { for (const v of ['9000000001', '+91 90000 00001', '09000000001']) assert.equal(c.cleanMobile(v), '9000000001'); assert.equal(c.cleanMobile('12345'), null); assert.equal(c.cleanMobile('9100000001'), '9100000001') })
+test('event book: groups add up to the totals, cash carries over between events', () => {
+  const d = base(); d.borrowers = [{ id: 1, name: 'B' }]
+  d.events.push({ id: 3, event_date: '2027-05-10', closed: false, legacy: false, interest_months: 5, tax_amount: 500 }); d.events[1].closed = true
+  d.cash_entries.push({ event_id: 2, category: 'Food', entry_date: '2026-12-27', receipt: 0, payment: 250.5, remarks: 'Rice' }); d.cash_entries.forEach(x => { x.category ??= 'Misc'; x.entry_date ??= '2026-12-27' }); d.tax_payments.forEach(x => { x.paid_on = '2026-12-27' })
+  d.donations = [{ event_id: 2, donor: 'X', amount: 1001, donated_on: '2026-12-26' }, { event_id: 3, donor: 'Y', amount: 50, donated_on: '2027-05-10' }]
+  d.loan_terms = [loan({ settled: true, settled_event_id: 2, paid_on: '2026-12-27', interest_paid: 3150, principal_repaid: 10000, topup: 2000 }), loan({ id: 2, event_id: 2, parent_id: 1, principal: 22000 }), loan({ id: 3, event_id: 2, principal: 4000 })]
+  const total = gs => gs.reduce((a, g) => a + g.total, 0)
+  for (const e of d.events) { const b = c.eventBook(d, e); assert.equal(total(b.income), b.receipts); assert.equal(total(b.expense), b.payments) }
+  const [old, a, b] = d.events.map(e => c.eventBook(d, e))
+  assert.equal(old.opening, undefined); assert.equal(a.opening, 5000); assert.equal(a.receipts, 700 + 1001 + 3150 + 10000); assert.equal(a.payments, 1000 + 250.5 + 2000 + 4000)
+  assert.equal(b.opening, a.closing); assert.equal(b.closing, c.cashInHand(d))
+})
+test('principal corrected after its event closed: owed changes, cash does not', () => {
+  const d = base(); d.loan_terms = [loan({ event_id: 2, principal: 30000 })]; const cash = c.cashInHand(d)
+  Object.assign(d.loan_terms[0], { principal: 3000, lent: 30000 }); assert.equal(c.cashInHand(d), cash); assert.equal(c.outstanding(d), 3000)
+})

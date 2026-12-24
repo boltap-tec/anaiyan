@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, MessageCircle, Plus } from 'lucide-react'
 import { api } from '../api'
 import { activeLoans, dueMonths, interestFor, openEvent, outstanding, pendingInterest, round2, waLink } from '../calc'
-import { day, inr, t, today } from '../i18n'
+import { day, inr, t } from '../i18n'
 import { useStore } from '../store'
 import type { Borrower, Ev, Loan } from '../types'
 import { Avatar, Chips, Confirm, Empty, Field, Form, hit, Money, SearchBox, Sheet } from '../ui'
@@ -27,7 +27,7 @@ export function LoansPage() {
 }
 function Settle({ loan: l, who, ev, onClose }: { loan: Loan; who: Borrower; ev: Ev; onClose: () => void }) {
   const { d, act } = useStore(), rate = d.settings[0].monthly_rate, first = dueMonths(d, l, ev), dueFor = (m: number) => round2(l.arrears + interestFor(l.principal, m, rate))
-  const [mode, setMode] = useState<'interest' | 'part' | 'full'>('interest'), [months, setMonths] = useState(String(first)), [paid, setPaid] = useState(String(dueFor(first))), [part, setPart] = useState(''), [top, setTop] = useState(''), [on, setOn] = useState(today())
+  const [mode, setMode] = useState<'interest' | 'part' | 'full'>('interest'), [months, setMonths] = useState(String(first)), [paid, setPaid] = useState(String(dueFor(first))), [part, setPart] = useState(''), [top, setTop] = useState(''), [on, setOn] = useState(ev.event_date)
   const due = dueFor(+months), repaid = mode === 'full' ? l.principal : mode === 'part' ? +part : 0, topup = mode === 'full' ? 0 : +top
   const left = l.principal - repaid + topup, net = round2(+paid + repaid - topup), short = round2(due - +paid)
   return <Sheet title={who.name} onClose={onClose}><Form label={t('save')} onSubmit={async () => { if (await act(() => api.rpc('settle_loan', { p_term: l.id, p_event: ev.id, p_months: +months, p_interest_paid: +paid, p_repaid: repaid, p_topup: topup, p_date: on }))) onClose() }}>
@@ -40,10 +40,12 @@ function Settle({ loan: l, who, ev, onClose }: { loan: Loan; who: Borrower; ev: 
   </Form></Sheet>
 }
 function BorrowerSheet({ b, onClose }: { b: Borrower; onClose: () => void }) {
-  const { d, admin, act } = useStore(), ev = openEvent(d), [edit, setEdit] = useState(false), [mobile, setMobile] = useState(b.mobile ?? ''), [name, setName] = useState(b.name), [mem, setMem] = useState(String(b.member_id ?? ''))
+  const { d, admin, act } = useStore(), ev = openEvent(d), [edit, setEdit] = useState(false), [fix, setFix] = useState<number>(), [mobile, setMobile] = useState(b.mobile ?? ''), [name, setName] = useState(b.name), [mem, setMem] = useState(String(b.member_id ?? ''))
   const terms = d.loan_terms.filter(l => l.borrower_id === b.id).sort((x, y) => y.start_date.localeCompare(x.start_date) || y.id - x.id), title = (id: number | null) => d.events.find(e => e.id === id)?.title
   const due = ev ? pendingInterest(d, ev).loans.filter(l => l.borrower_id === b.id).reduce((a, l) => a + l.arrears + interestFor(l.principal, dueMonths(d, l, ev), d.settings[0].monthly_rate), 0) : 0
   const canUndo = (l: Loan) => admin && ev && (l.settled ? l.settled_event_id === ev.id && !d.loan_terms.some(x => x.parent_id === l.id && x.settled) : l.event_id === ev.id && !l.parent_id)
+  // a payment taken in the open event was worked out on the old principal, so that must be undone first
+  const mustUndo = (l: Loan) => !!l.parent_id && l.event_id === ev?.id
   return <Sheet title={b.name} onClose={onClose}>
     {due > 0 && b.mobile && <a className="wa" target="_blank" rel="noreferrer" href={waLink(b.mobile, `${b.name}: ${t('interestDue')} ${inr(due)}`)}><MessageCircle />{t('remind')}</a>}
     {edit ? <Form label={t('save')} onSubmit={async () => { if (await act(() => api.update('borrowers', { id: b.id }, { name: name.trim(), mobile: mobile.trim() || null, member_id: mem ? +mem : null }))) setEdit(false) }}>
@@ -52,11 +54,17 @@ function BorrowerSheet({ b, onClose }: { b: Borrower; onClose: () => void }) {
       : <div className="row"><span>{b.mobile ?? t('noMobile')}{b.member_id && ` · ${d.members.find(m => m.id === b.member_id)?.code}`}</span>{admin && <button onClick={() => setEdit(true)}>{t('edit')}</button>}</div>}
     <ol className="time">{terms.map(l => <li key={l.id} className={l.settled ? '' : 'now'}><b>{inr(l.principal)}</b> <small>{title(l.event_id)}{l.settled_event_id && ` → ${title(l.settled_event_id)}`}</small>
       {l.settled && <p>{t('interest')} {inr(l.interest_paid)}{l.months != null && ` (${l.months} ${t('months')})`}{l.principal_repaid > 0 && ` · ${t('repaid')} ${inr(l.principal_repaid)}`}{l.topup > 0 && ` · ${t('topup')} ${inr(l.topup)}`}</p>}
+      {admin && !l.settled && (mustUndo(l) ? <p><small>{t('principalUndo')}</small></p> : fix === l.id ? <EditPrincipal loan={l} onClose={() => setFix(undefined)} /> : <button onClick={() => setFix(l.id)}>{t('editPrincipal')}</button>)}
       {canUndo(l) && <Confirm label={t('undo')} sure={t('confirmUndo')} onYes={() => act(() => api.rpc('undo_loan', { p_term: l.id }))} />}</li>)}</ol>
   </Sheet>
 }
+function EditPrincipal({ loan: l, onClose }: { loan: Loan; onClose: () => void }) {
+  const { act } = useStore(), [v, setV] = useState(String(l.principal))
+  return <Form label={t('save')} extra={<button type="button" onClick={onClose}>{t('cancel')}</button>} onSubmit={async () => { if (await act(() => api.rpc('edit_loan', { p_term: l.id, p_principal: +v }))) onClose() }}>
+    <Field label={t('principal')} help={t('principalHelp')}><Money required autoFocus min={0.01} value={v} onChange={setV} /></Field></Form>
+}
 function NewLoan({ ev, onClose }: { ev: Ev; onClose: () => void }) {
-  const { d, act } = useStore(), [who, setWho] = useState(''), [name, setName] = useState(''), [mobile, setMobile] = useState(''), [amount, setAmount] = useState(''), [on, setOn] = useState(today())
+  const { d, act } = useStore(), [who, setWho] = useState(''), [name, setName] = useState(''), [mobile, setMobile] = useState(''), [amount, setAmount] = useState(''), [on, setOn] = useState(ev.event_date)
   return <Sheet title={t('newLoan')} onClose={onClose}><Form label={t('save')} onSubmit={async () => { if (await act(async () => {
     // if the loan step failed after the person was saved, reuse that person on retry
     const found = d.borrowers.find(b => b.name === name.trim()), id = who !== 'new' ? +who : (found ?? await api.insert('borrowers', { name: name.trim(), mobile: mobile.trim() || null })).id

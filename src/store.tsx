@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { api } from './api'
 import { errorText, t } from './i18n'
 import type { AppUser, Data, Table } from './types'
-const tables: Table[] = ['members', 'borrowers', 'events', 'tax_payments', 'categories', 'cash_entries', 'loan_terms', 'settings', 'app_users']
+const tables: Table[] = ['members', 'borrowers', 'events', 'tax_payments', 'categories', 'cash_entries', 'loan_terms', 'settings', 'app_users', 'donations', 'late_tax']
 type Store = { d: Data; admin: boolean; me: AppUser; act: (fn: () => Promise<any>, msg?: string) => Promise<boolean>; toast: (m: string, bad?: boolean) => void }
 const Ctx = createContext<Store>(null!)
 export const useStore = () => useContext(Ctx)

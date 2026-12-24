@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Home, HandCoins, Landmark, BookOpen, Users, FileText, Settings as Cog, LogOut, Languages, Menu, KeyRound } from 'lucide-react'
+import { Home, HandCoins, Landmark, BookOpen, Users, FileText, Settings as Cog, LogOut, Languages, Menu, KeyRound, Gift } from 'lucide-react'
 import { api, type AuthEvent } from './api'
 import { cleanMobile } from './calc'
 import { errorText, getLang, setLang, t, type Key } from './i18n'
@@ -10,13 +10,14 @@ import { HomePage } from './pages/Home'
 import { CollectPage } from './pages/Collect'
 import { LoansPage } from './pages/Loans'
 import { CashPage } from './pages/Cash'
+import { DonationsPage } from './pages/Donations'
 import { MembersPage } from './pages/Members'
 import { ReportsPage } from './pages/Reports'
 import { SettingsPage } from './pages/Settings'
 
 const nav: [string, Key, Key, typeof Home, () => ReactNode][] = [
   ['', 'home', 'home', Home, HomePage], ['collect', 'collect', 'collectShort', HandCoins, CollectPage], ['loans', 'loans', 'loans', Landmark, LoansPage],
-  ['cash', 'cash', 'cashShort', BookOpen, CashPage], ['members', 'members', 'members', Users, MembersPage], ['reports', 'reports', 'reports', FileText, ReportsPage], ['settings', 'settings', 'settings', Cog, SettingsPage]]
+  ['cash', 'cash', 'cashShort', BookOpen, CashPage], ['donations', 'donations', 'donations', Gift, DonationsPage], ['members', 'members', 'members', Users, MembersPage], ['reports', 'reports', 'reports', FileText, ReportsPage], ['settings', 'settings', 'settings', Cog, SettingsPage]]
 const read = () => location.hash.replace(/^#\/?/, '')
 const Logo = () => <img src="/icon.svg" alt="" className="logo" />
 

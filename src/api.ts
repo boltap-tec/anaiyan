@@ -26,9 +26,11 @@ function supabaseApi(): Api {
     async signIn(mobile, password) { ok(await sb.auth.signInWithPassword({ email: `${mobile}@mobile.invalid`, password })) },
     async signOut() { const { error } = await sb.auth.signOut({ scope: 'local' }); if (error) throw error },
     async list(table) {
+      const missing = (e: any) => (table === 'donations' || table === 'late_tax') && (e?.code === 'PGRST205' || e?.code === '42P01')   // its file in supabase/ not run yet
       const all: any[] = []
       for (let from = 0; ; from += 1000) {   // the API returns at most 1000 rows per request
-        const page = ok(await sb.from(table).select('*').order(key[table] ?? 'id').range(from, from + 999)) as any[]
+        const r = await sb.from(table).select('*').order(key[table] ?? 'id').range(from, from + 999); if (missing(r.error)) return []
+        const page = ok(r) as any[]
         all.push(...page); if (page.length < 1000) return all
       }
     },

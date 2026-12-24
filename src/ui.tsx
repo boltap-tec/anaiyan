@@ -13,7 +13,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   </dialog>
 }
 export const Field = ({ label, help, children }: { label: string; help?: string; children: ReactNode }) => <label className="field"><span>{label}</span>{children}{help && <small>{help}</small>}</label>
-export function Money({ value, onChange, ...rest }: { value: string; onChange: (v: string) => void; required?: boolean; autoFocus?: boolean; max?: number }) {
+export function Money({ value, onChange, ...rest }: { value: string; onChange: (v: string) => void; required?: boolean; autoFocus?: boolean; min?: number; max?: number }) {
   return <span className="money"><i>₹</i><input type="number" inputMode="decimal" min={0} step="0.01" value={value} onChange={e => onChange(e.target.value)} {...rest} /></span>
 }
 /** Form that blocks double submits: one tap must never record money twice. */
