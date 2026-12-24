@@ -25,6 +25,13 @@ export function EventForm({ ev, onClose }: { ev?: Ev; onClose: () => void }) {
     <div className="two"><Field label={t('taxPerFamily')}><Money required value={f.tax} onChange={tax => set({ tax })} /></Field>
       <Field label={t('interestMonths')}><input type="number" min={0} step={1} required value={f.months} onChange={e => { setAutoMonths(false); set({ months: e.target.value }) }} /></Field></div>
     {due && due.loans.length > 0 && <dl className="result"><div><dt>{t('interestToCollect')} ({due.loans.length})</dt><dd>{inr(due.amount)}</dd></div></dl>}
-    <Field label={t('message')}><textarea rows={4} value={f.message} onChange={e => set({ message: e.target.value })} /></Field>
+    <Field label={t('message')} help={t('messageHelp')}><textarea rows={4} value={f.message} onChange={e => set({ message: e.target.value })} /></Field>
+  </Form></Sheet>
+}
+/** Only the WhatsApp message, so past events can be changed without touching their dates or amounts. */
+export function MessageForm({ ev, onClose }: { ev: Ev; onClose: () => void }) {
+  const { act } = useStore(), [v, setV] = useState(ev.message ?? '')
+  return <Sheet title={ev.title} onClose={onClose}><Form label={t('save')} onSubmit={async () => { if (await act(() => api.update('events', { id: ev.id }, { message: v.trim() || null }))) onClose() }}>
+    <Field label={t('message')} help={t('messageHelp')}><textarea rows={8} autoFocus value={v} onChange={e => setV(e.target.value)} /></Field>
   </Form></Sheet>
 }

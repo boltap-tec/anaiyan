@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Home, HandCoins, Landmark, BookOpen, Users, FileText, Settings as Cog, LogOut, Languages, Menu, KeyRound, Gift } from 'lucide-react'
+import { Home, HandCoins, Landmark, BookOpen, Users, FileText, Settings as Cog, LogOut, Languages, Menu, KeyRound, Gift, Camera } from 'lucide-react'
 import { api, type AuthEvent } from './api'
 import { cleanMobile } from './calc'
 import { errorText, getLang, setLang, t, type Key } from './i18n'
 import { StoreProvider, useStore } from './store'
-import { Field, Form, Sheet } from './ui'
+import { Field, Form, isMe, MemberPhoto, Sheet } from './ui'
 import type { AppUser } from './types'
 import { HomePage } from './pages/Home'
 import { CollectPage } from './pages/Collect'
@@ -34,7 +34,7 @@ export function App() {
     <Shell flip={flip} /></StoreProvider>
 }
 function Shell({ flip }: { flip: () => void }) {
-  const { d, admin } = useStore(), [page, setPage] = useState(read), [more, setMore] = useState(false), [online, setOnline] = useState(navigator.onLine), [pw, setPw] = useState(false)
+  const { d, admin, me } = useStore(), [page, setPage] = useState(read), [more, setMore] = useState(false), [online, setOnline] = useState(navigator.onLine), [pw, setPw] = useState(false), [photo, setPhoto] = useState(false), mine = d.members.filter(m => isMe(me, m))
   useEffect(() => {
     const go = () => { setPage(read()); setMore(false); scrollTo(0, 0) }, net = () => setOnline(navigator.onLine)
     addEventListener('hashchange', go); addEventListener('online', net); addEventListener('offline', net)
@@ -42,11 +42,12 @@ function Shell({ flip }: { flip: () => void }) {
   }, [])
   const items = nav.filter(n => admin || n[0] !== 'settings'), cur = items.find(n => n[0] === page) ?? items[0], Page = cur[4]
   const link = ([to, long, short, Icon]: typeof nav[number], small?: boolean) => <a key={to} href={'#/' + to} aria-current={cur[0] === to ? 'page' : undefined}><Icon /><span>{t(small ? short : long)}</span></a>
-  const tools = <><button onClick={() => setPw(true)}><KeyRound /><span>{t('changePw')}</span></button><button onClick={flip}><Languages /><span>{getLang() ? 'English' : 'தமிழ்'}</span></button><button onClick={() => api.signOut()}><LogOut /><span>{t('signOut')}</span></button></>
+  const tools = <>{mine.length > 0 && <button onClick={() => setPhoto(true)}><Camera /><span>{t('myPhoto')}</span></button>}<button onClick={() => setPw(true)}><KeyRound /><span>{t('changePw')}</span></button><button onClick={flip}><Languages /><span>{getLang() ? 'English' : 'தமிழ்'}</span></button><button onClick={() => api.signOut()}><LogOut /><span>{t('signOut')}</span></button></>
   return <div className="shell">
     <aside><div className="brand"><Logo /><b>{d.settings[0].fund_name}</b></div><nav>{items.map(n => link(n))}</nav><div className="tools">{tools}</div></aside>
     <main>{!online && <p className="offline" role="alert">{t('offline')}</p>}<h1>{t(cur[1])}</h1><Page /></main>
     {more && <div className="more" onClick={() => setMore(false)}><nav>{items.slice(4).map(n => link(n))}{tools}</nav></div>}
+    {photo && <Sheet title={t('myPhoto')} onClose={() => setPhoto(false)}>{mine.map(m => <div key={m.id}><MemberPhoto m={m} /><p className="who-name">{m.name} · {m.code}</p></div>)}</Sheet>}
     {pw && <PasswordSheet onClose={() => setPw(false)} />}
     <nav className="tabs">{items.slice(0, 4).map(n => link(n, true))}<button aria-expanded={more} className={items.indexOf(cur) > 3 ? 'on' : ''} onClick={() => setMore(!more)}><Menu /><span>{t('more')}</span></button></nav>
   </div>

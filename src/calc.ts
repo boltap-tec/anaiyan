@@ -25,6 +25,11 @@ export function pendingInterest(d: Data, ev: Ev) {
   const loans = activeLoans(d).filter(l => l.event_id !== ev.id)
   return { loans, amount: sum(loans.map(l => l.arrears + interestFor(l.principal, dueMonths(d, l, ev), d.settings[0].monthly_rate))) }
 }
+/** What one borrower owes at an event: principal of the loans waiting for payment, and their interest with earlier unpaid interest. */
+export function borrowerDue(d: Data, ev: Ev, borrowerId: number) {
+  const p = pendingInterest({ ...d, loan_terms: d.loan_terms.filter(l => l.borrower_id === borrowerId) }, ev)
+  return { principal: round2(sum(p.loans.map(l => l.principal))), interest: round2(p.amount) }
+}
 /** Imported events carry their totals as typed cash entries; new ones are worked out from the source records. */
 export function eventFlow(d: Data, ev: Ev) {
   const cash = d.cash_entries.filter(c => c.event_id === ev.id)
@@ -59,6 +64,8 @@ export function eventBook(d: Data, ev: Ev) {
   const opening = auto ? round2(d.settings[0].opening_cash + sum(before.map(e => eventFlow(d, e).net))) : undefined
   return { income, expense, receipts: round2(f.receipts), payments: round2(f.payments), net: round2(f.net), opening, closing: opening == null ? undefined : round2(opening + f.net) }
 }
+/** The fund's opening cash that makes this event start with the money really in hand. Every event moves by the same difference. */
+export const openingCashFor = (d: Data, ev: Ev, actual: number) => round2(d.settings[0].opening_cash + actual - (eventBook(d, ev).opening ?? actual))
 /** What each member paid for an event, including tax collected after it closed. */
 export function taxRows(d: Data, ev: Ev) {
   const paid = new Map(d.tax_payments.filter(t => t.event_id === ev.id).map(t => [t.member_id, t]))

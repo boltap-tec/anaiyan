@@ -4,5 +4,6 @@
     <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density" android:windowSoftInputMode="adjustResize">
       <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
     </activity>
+    <provider android:name=".PhotoProvider" android:authorities="com.anaiyan.app.photo" android:exported="false" android:grantUriPermissions="true" />
   </application>
 </manifest>

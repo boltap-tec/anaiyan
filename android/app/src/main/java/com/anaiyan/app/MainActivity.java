@@ -2,12 +2,14 @@ package com.anaiyan.app;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -16,7 +18,7 @@ import android.widget.*;
 
 /** Shows the live website, so every website update appears here without reinstalling. */
 public class MainActivity extends Activity {
-  private static final int PICK = 1;
+  private static final int PICK = 1, SHOOT = 2;
   private WebView web;
   private LinearLayout error;
   private boolean failed;
@@ -77,6 +79,7 @@ public class MainActivity extends Activity {
       @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
         if (picking != null) picking.onReceiveValue(null);
         picking = cb;
+        if (p.isCaptureEnabled() && shoot()) return true;
         try { startActivityForResult(p.createIntent(), PICK); return true; }
         catch (ActivityNotFoundException e) { picking = null; return false; }
       }
@@ -84,11 +87,23 @@ public class MainActivity extends Activity {
     if (state == null || web.restoreState(state) == null) web.loadUrl(BuildConfig.SITE_URL);
     if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::back);
   }
+  /** Opens the camera app; false when the phone has none, and the gallery opens instead. */
+  private boolean shoot() {
+    PhotoProvider.file(this).delete();
+    int allow = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+    Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, PhotoProvider.PHOTO).addFlags(allow);
+    i.setClipData(ClipData.newRawUri(null, PhotoProvider.PHOTO));
+    try { startActivityForResult(i, SHOOT); return true; } catch (ActivityNotFoundException e) { return false; }
+  }
   private void back() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
   @SuppressWarnings("deprecation") @Override public void onBackPressed() { back(); }
   @Override protected void onActivityResult(int code, int result, Intent data) {
     super.onActivityResult(code, result, data);
     if (code == PICK && picking != null) { picking.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); picking = null; }
+    if (code == SHOOT && picking != null) {
+      picking.onReceiveValue(result == RESULT_OK && PhotoProvider.file(this).length() > 0 ? new Uri[] { PhotoProvider.PHOTO } : null);
+      picking = null;
+    }
   }
   @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
   @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }

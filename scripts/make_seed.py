@@ -72,7 +72,7 @@ where active and kind = 'member' and mobile ~ '^[6-9][0-9]{9}$' and not exists (
 update public.app_users u set name = m.name from public.members m where m.mobile = u.mobile and u.name is null;
 """
 write = lambda n, x: (root / 'private' / n).write_text(x, encoding='utf-8')
-write('setup.sql', HEAD + strip(sql('schema.sql')) + strip(sql('platform.sql')) + sql('logins.sql') + sql('donations.sql') + sql('late_tax.sql') + sql('edit_loan.sql') + ADMIN + strip(seed) + BACKFILL + sql('guards.sql') + "commit;\n")
+write('setup.sql', HEAD + strip(sql('schema.sql')) + strip(sql('platform.sql')) + sql('logins.sql') + sql('donations.sql') + sql('late_tax.sql') + sql('edit_loan.sql') + sql('photos.sql') + ADMIN + strip(seed) + BACKFILL + sql('guards.sql') + "commit;\n")
 write('move-to-donations.sql', sql('donations.sql') + sql('move_others.sql'))
 write('update-logins.sql', HEAD + sql('logins.sql') + ADMIN + BACKFILL + "commit;\n")
 LOAD = """-- Run donations.sql first. Loads the old Excel data if the database is empty, then shows the counts. It never duplicates or overwrites anything.

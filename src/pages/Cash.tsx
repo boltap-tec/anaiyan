@@ -1,25 +1,33 @@
 import { useState } from 'react'
 import { Plus, Paperclip } from 'lucide-react'
 import { api } from '../api'
-import { cashInHand, eventFlow, openEvent, sortedEvents } from '../calc'
+import { cashInHand, eventBook, eventFlow, openEvent, openingCashFor, round2, sortedEvents } from '../calc'
 import { day, inr, t } from '../i18n'
 import { useStore } from '../store'
 import type { Cash, Ev } from '../types'
 import { Chips, Confirm, Empty, Field, Form, Money, PhotoInput, Sheet, useUrl } from '../ui'
 export function CashPage() {
-  const { d, admin } = useStore(), events = sortedEvents(d).reverse(), [id, setId] = useState((openEvent(d) ?? events[0])?.id), [edit, setEdit] = useState<Cash | 'new'>()
+  const { d, admin } = useStore(), events = sortedEvents(d).reverse(), [id, setId] = useState((openEvent(d) ?? events[0])?.id), [edit, setEdit] = useState<Cash | 'new'>(), [fix, setFix] = useState(false)
   const ev = d.events.find(e => e.id === id); if (!ev) return <Empty text={t('noEvent')} />
-  const f = eventFlow(d, ev), can = admin && !ev.closed, rows = d.cash_entries.filter(c => c.event_id === ev.id).sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.id - a.id)
+  const f = eventFlow(d, ev), start = eventBook(d, ev).opening, can = admin && !ev.closed, rows = d.cash_entries.filter(c => c.event_id === ev.id).sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.id - a.id)
   const auto = ([['taxCollected', f.tax], ['donations', f.donated], ['interestPaid', f.interest], ['loanRepaid', f.repaid], ['loanGiven', -f.lent]] as const).filter(x => x[1])
   return <>
     <section className="card slim"><div className="row"><select aria-label={t('event')} value={ev.id} onChange={e => setId(+e.target.value)}>{events.map(e => <option key={e.id} value={e.id}>{e.title} · {t(e.legacy ? 'history' : e.closed ? 'closed' : 'open')}</option>)}</select><span><small>{t('cashInHand')}</small> <b>{inr(cashInHand(d))}</b></span></div>
-      <div className="stats three"><div><small>{t('receipt')}</small><b className="in">{inr(f.receipts)}</b></div><div><small>{t('payment')}</small><b className="out">{inr(f.payments)}</b></div><div><small>{t('net')}</small><b>{inr(f.net)}</b></div></div></section>
+      <div className="stats three"><div><small>{t('receipt')}</small><b className="in">{inr(f.receipts)}</b></div><div><small>{t('payment')}</small><b className="out">{inr(f.payments)}</b></div><div><small>{t('net')}</small><b>{inr(f.net)}</b></div></div>
+      {start != null && <div className="row"><span><small>{t('openingBalance')}</small> <b>{inr(start)}</b></span>{can && <button onClick={() => setFix(true)}>{t('fixOpening')}</button>}</div>}</section>
     {ev.legacy && <p className="note">{t('oldNote')}</p>}{can && <button className="primary wide" onClick={() => setEdit('new')}><Plus />{t('addEntry')}</button>}
     <ul className="list">{auto.map(([k, v]) => <li key={k}><span className="who"><span><b>{t(k)}</b><small>{t('auto')}</small></span></span><b className={v > 0 ? 'in' : 'out'}>{inr(v)}</b></li>)}
       {rows.map(c => <li key={c.id}><button className="who" onClick={() => setEdit(c)}><span><b>{c.category}</b><small>{day(c.entry_date)}{c.remarks && ` · ${c.remarks}`}</small></span></button>{(c.attachment_path || c.legacy_attachment) && <Paperclip size={16} aria-label={t('bill')} />}<b className={c.receipt ? 'in' : 'out'}>{inr(c.receipt - c.payment)}</b></li>)}</ul>
     {!rows.length && !auto.length && <Empty />}
     {edit && <EntrySheet key={edit === 'new' ? 0 : edit.id} c={edit === 'new' ? undefined : edit} ev={ev} can={can} onClose={() => setEdit(undefined)} />}
+    {fix && start != null && <OpeningSheet ev={ev} start={start} onClose={() => setFix(false)} />}
   </>
+}
+function OpeningSheet({ ev, start, onClose }: { ev: Ev; start: number; onClose: () => void }) {
+  const { d, act } = useStore(), [v, setV] = useState(String(start)), diff = round2(+v - start)
+  return <Sheet title={t('fixOpening')} onClose={onClose}><Form label={t('save')} extra={<button type="button" onClick={onClose}>{t('cancel')}</button>} onSubmit={async () => { if (await act(() => api.update('settings', { id: 1 }, { opening_cash: openingCashFor(d, ev, +v) }))) onClose() }}>
+    <Field label={`${t('openingBalance')} · ${ev.title}`} help={t('fixOpeningHelp')}><Money required autoFocus value={v} onChange={setV} /></Field>
+    <dl className="result"><div><dt>{t('difference')}</dt><dd>{inr(diff)}</dd></div><div className="main"><dt>{t('cashInHand')}</dt><dd>{inr(round2(cashInHand(d) + diff))}</dd></div></dl></Form></Sheet>
 }
 const OWN = '__own__'   // the "type your own" choice in the category list
 function EntrySheet({ c, ev, can, onClose }: { c?: Cash; ev: Ev; can: boolean; onClose: () => void }) {

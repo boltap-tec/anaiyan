@@ -12,6 +12,10 @@ test('due months and pending interest', () => {
   const d = base(); d.loan_terms = [loan({ arrears: 50 }), loan({ id: 2, event_id: 2 })]
   const p = c.pendingInterest(d, d.events[1]); assert.equal(p.loans.length, 1); assert.equal(p.amount, 3150 + 50)
 })
+test('one borrower: principal and interest for the loan message', () => {
+  const d = base(); d.loan_terms = [loan({ arrears: 50 }), loan({ id: 2, principal: 10000 }), loan({ id: 3, borrower_id: 2 }), loan({ id: 4, event_id: 2 }), loan({ id: 5, settled: true })]
+  assert.deepEqual(c.borrowerDue(d, d.events[1], 1), { principal: 40000, interest: 3150 + 1050 + 50 }); assert.deepEqual(c.borrowerDue(d, d.events[1], 9), { principal: 0, interest: 0 })
+})
 test('cash flow: legacy excluded, carried loans not counted as new cash', () => {
   const d = base(); d.loan_terms = [loan({ settled: true, settled_event_id: 2, interest_paid: 3150, principal_repaid: 10000, topup: 2000 }), loan({ id: 2, event_id: 2, parent_id: 1, principal: 22000 }), loan({ id: 3, event_id: 2, principal: 4000 })]
   assert.equal(c.cashInHand(d), 5000 + 700 + 3150 + 10000 - 2000 - 4000 - 1000); assert.equal(c.outstanding(d), 26000)
@@ -45,6 +49,14 @@ test('event book: groups add up to the totals, cash carries over between events'
   const [old, a, b] = d.events.map(e => c.eventBook(d, e))
   assert.equal(old.opening, undefined); assert.equal(a.opening, 5000); assert.equal(a.receipts, 700 + 1001 + 3150 + 10000); assert.equal(a.payments, 1000 + 250.5 + 2000 + 4000)
   assert.equal(b.opening, a.closing); assert.equal(b.closing, c.cashInHand(d))
+})
+test('cash at start corrected: that event opens with the typed cash and cash in hand moves by the difference', () => {
+  const d = base(); d.tax_payments.forEach(x => { x.paid_on = '2026-12-27' }); d.cash_entries.forEach(x => { x.entry_date = '2026-12-27' })
+  const ev = d.events.find(e => !e.closed), cash = c.cashInHand(d), was = c.eventBook(d, ev)
+  d.settings[0].opening_cash = c.openingCashFor(d, ev, was.opening + 750.5)
+  const now = c.eventBook(d, ev); assert.equal(now.opening, was.opening + 750.5); assert.equal(now.closing, was.closing + 750.5); assert.equal(now.net, was.net); assert.equal(c.cashInHand(d), cash + 750.5)
+  const last = { ...ev, id: 9, event_date: '2027-06-01' }; d.events.push(last)   // a later event starts from what came before it
+  d.settings[0].opening_cash = c.openingCashFor(d, last, 100); assert.equal(c.eventBook(d, last).opening, 100); assert.equal(c.cashInHand(d), 100)
 })
 test('principal corrected after its event closed: owed changes, cash does not', () => {
   const d = base(); d.loan_terms = [loan({ event_id: 2, principal: 30000 })]; const cash = c.cashInHand(d)

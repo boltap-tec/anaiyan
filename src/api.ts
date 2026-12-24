@@ -10,7 +10,8 @@ export interface Api {
   update(table: Table, match: Record<string, any>, row: object): Promise<void>
   remove(table: Table, match: Record<string, any>): Promise<void>
   rpc(fn: string, args: object): Promise<any>
-  upload(blob: Blob): Promise<string>
+  upload(blob: Blob, folder?: string): Promise<string>
+  removeFile(path: string): Promise<void>
   fileUrl(path: string): Promise<string>
   subscribe(cb: () => void): () => void
 }
@@ -38,7 +39,8 @@ function supabaseApi(): Api {
     async update(table, match, row) { if (!ok(await sb.from(table).update(row).match(match).select())!.length) throw new Error('Only an admin can do this') },
     async remove(table, match) { if (!ok(await sb.from(table).delete().match(match).select())!.length) throw new Error('Only an admin can do this') },
     async rpc(fn, args) { return ok(await sb.rpc(fn, args)) },
-    async upload(blob) { const path = `${crypto.randomUUID()}.jpg`; ok(await sb.storage.from('files').upload(path, blob, { contentType: 'image/jpeg' })); return path },
+    async upload(blob, folder = '') { const path = `${folder}${crypto.randomUUID()}.jpg`; ok(await sb.storage.from('files').upload(path, blob, { contentType: 'image/jpeg' })); return path },
+    async removeFile(path) { ok(await sb.storage.from('files').remove([path])) },
     async fileUrl(path) { return ok(await sb.storage.from('files').createSignedUrl(path, 3600))!.signedUrl },
     subscribe(cb) {
       const ch = sb.channel('db').on('postgres_changes', { event: '*', schema: 'public' }, cb).subscribe(s => { if (s === 'SUBSCRIBED') cb() })

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, MessageCircle, Plus } from 'lucide-react'
 import { api } from '../api'
-import { activeLoans, dueMonths, interestFor, openEvent, outstanding, pendingInterest, round2, waLink } from '../calc'
+import { activeLoans, borrowerDue, dueMonths, interestFor, openEvent, outstanding, pendingInterest, round2, waLink } from '../calc'
 import { day, inr, t } from '../i18n'
 import { useStore } from '../store'
 import type { Borrower, Ev, Loan } from '../types'
@@ -42,12 +42,13 @@ function Settle({ loan: l, who, ev, onClose }: { loan: Loan; who: Borrower; ev: 
 function BorrowerSheet({ b, onClose }: { b: Borrower; onClose: () => void }) {
   const { d, admin, act } = useStore(), ev = openEvent(d), [edit, setEdit] = useState(false), [fix, setFix] = useState<number>(), [mobile, setMobile] = useState(b.mobile ?? ''), [name, setName] = useState(b.name), [mem, setMem] = useState(String(b.member_id ?? ''))
   const terms = d.loan_terms.filter(l => l.borrower_id === b.id).sort((x, y) => y.start_date.localeCompare(x.start_date) || y.id - x.id), title = (id: number | null) => d.events.find(e => e.id === id)?.title
-  const due = ev ? pendingInterest(d, ev).loans.filter(l => l.borrower_id === b.id).reduce((a, l) => a + l.arrears + interestFor(l.principal, dueMonths(d, l, ev), d.settings[0].monthly_rate), 0) : 0
+  const owed = ev && borrowerDue(d, ev, b.id)
+  const text = owed && [ev.message, `${b.name}\n${t('principal')}: ${inr(owed.principal)}\n${t('interestDue')}: ${inr(owed.interest)}`].filter(Boolean).join('\n\n')
   const canUndo = (l: Loan) => admin && ev && (l.settled ? l.settled_event_id === ev.id && !d.loan_terms.some(x => x.parent_id === l.id && x.settled) : l.event_id === ev.id && !l.parent_id)
   // a payment taken in the open event was worked out on the old principal, so that must be undone first
   const mustUndo = (l: Loan) => !!l.parent_id && l.event_id === ev?.id
   return <Sheet title={b.name} onClose={onClose}>
-    {due > 0 && b.mobile && <a className="wa" target="_blank" rel="noreferrer" href={waLink(b.mobile, `${b.name}: ${t('interestDue')} ${inr(due)}`)}><MessageCircle />{t('remind')}</a>}
+    {owed && text && owed.interest > 0 && b.mobile && <a className="wa" target="_blank" rel="noreferrer" href={waLink(b.mobile, text)}><MessageCircle />{t('remind')}</a>}
     {edit ? <Form label={t('save')} onSubmit={async () => { if (await act(() => api.update('borrowers', { id: b.id }, { name: name.trim(), mobile: mobile.trim() || null, member_id: mem ? +mem : null }))) setEdit(false) }}>
       <Field label={t('name')}><input required value={name} onChange={e => setName(e.target.value)} /></Field><Field label={t('mobile')}><input type="tel" value={mobile} onChange={e => setMobile(e.target.value)} /></Field>
       <Field label={t('linkedMember')}><select value={mem} onChange={e => setMem(e.target.value)}><option value="">{t('none')}</option>{d.members.filter(m => m.kind === 'member').map(m => <option key={m.id} value={m.id}>{m.code} {m.name}</option>)}</select></Field></Form>

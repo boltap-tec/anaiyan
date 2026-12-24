@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { X, Camera, Search } from 'lucide-react'
+import { X, Camera, Images, Search } from 'lucide-react'
 import { api } from './api'
+import { cleanMobile } from './calc'
 import { t } from './i18n'
 import { useStore } from './store'
+import type { AppUser, Member } from './types'
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -32,9 +34,16 @@ export const Chips = <T extends string>({ value, options, onChange }: { value: T
 export const Bar = ({ part, whole }: { part: number; whole: number }) => <div className="bar"><i style={{ width: `${whole ? Math.min(100, part / whole * 100) : 0}%` }} /></div>
 export const Empty = ({ text }: { text?: string }) => <p className="empty">{text ?? t('empty')}</p>
 export const hit = (q: string, ...v: (string | null | undefined)[]) => { const s = q.trim().toLowerCase(); return !s || v.some(x => x?.toLowerCase().includes(s)) }
+// Links last an hour. Reusing them lets the browser keep the pictures instead of downloading them on every page.
+const links = new Map<string, { at: number; url: Promise<string> }>()
+function fileUrl(path: string) {
+  const old = links.get(path); if (old && Date.now() - old.at < 45 * 60000) return old.url
+  const url = api.fileUrl(path); links.set(path, { at: Date.now(), url }); url.catch(() => links.delete(path))
+  return url
+}
 export function useUrl(path: string | null) {
   const [url, setUrl] = useState<string>()
-  useEffect(() => { let on = true; setUrl(undefined); if (path) api.fileUrl(path).then(u => { if (on) setUrl(u) }).catch(() => {}); return () => { on = false } }, [path])
+  useEffect(() => { let on = true; setUrl(undefined); if (path) fileUrl(path).then(u => { if (on) setUrl(u) }).catch(() => {}); return () => { on = false } }, [path])
   return url
 }
 export function Avatar({ name, path }: { name: string; path?: string | null }) {
@@ -42,14 +51,35 @@ export function Avatar({ name, path }: { name: string; path?: string | null }) {
   const first = [...new Intl.Segmenter('ta', { granularity: 'grapheme' }).segment(plain)][0]?.segment ?? '?'
   return url ? <img className="avatar" src={url} alt="" /> : <span className="avatar" aria-hidden>{first}</span>
 }
-async function shrink(file: File): Promise<Blob> {
-  const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
+async function shrink(file: File, max: number): Promise<Blob> {
+  const bmp = await createImageBitmap(file).catch(() => { throw new Error('Could not read this photo') }), k = Math.min(1, max / Math.max(bmp.width, bmp.height))
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
   c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('Could not read this photo')), 'image/jpeg', .82))
 }
-export function PhotoInput({ label, path, onPath }: { label: string; path: string | null; onPath: (p: string) => void }) {
-  const { act } = useStore(), url = useUrl(path), [busy, setBusy] = useState(false)
-  return <div className="field"><span>{label}</span><label className="photo">{url ? <img src={url} alt={label} /> : <><Camera /> {busy ? '…' : t('add')}</>}
-    <input type="file" accept="image/*" disabled={busy} onChange={async e => { const f = e.target.files?.[0]; if (!f) return; setBusy(true); await act(async () => onPath(await api.upload(await shrink(f)))); setBusy(false) }} /></label></div>
+/** Camera and gallery buttons. Computers have no capture camera, so both open the file picker there. */
+function PhotoButtons({ onPick, max = 1600, front }: { onPick: (b: Blob) => Promise<any>; max?: number; front?: boolean }) {
+  const { act } = useStore(), [busy, setBusy] = useState(false)
+  const pick = (label: string, icon: ReactNode, capture?: 'user' | 'environment') => <label className={'btn' + (busy ? ' busy' : '')}>{icon}{busy ? '…' : label}<input type="file" accept="image/*" capture={capture} disabled={busy} onChange={async e => {
+    const f = e.target.files?.[0]; if (!f) return
+    setBusy(true); await act(async () => onPick(await shrink(f, max))); setBusy(false)
+  }} onClick={e => { e.currentTarget.value = '' }} /></label>
+  return <div className="pick">{pick(t('takePhoto'), <Camera size={20} />, front ? 'user' : 'environment')}{pick(t('fromGallery'), <Images size={20} />)}</div>
+}
+export function PhotoInput({ label, path, onPath, max }: { label: string; path: string | null; onPath: (p: string) => void; max?: number }) {
+  const url = useUrl(path)
+  return <div className="field"><span>{label}</span>{url && <img className="shot" src={url} alt={label} />}<PhotoButtons max={max} onPick={async b => onPath(await api.upload(b))} /></div>
+}
+export const FACE = 640   // longest side of a member photo: sharp in the app, light on mobile data
+export const isMe = (me: AppUser, m: Member) => cleanMobile(m.mobile ?? '') === me.mobile
+/** A member's photo, saved at once: admins change anyone's, members only their own. */
+export function MemberPhoto({ m }: { m: Member }) {
+  const { admin, me, act } = useStore(), mine = isMe(me, m)
+  const save = async (path: string | null) => {
+    await (admin ? api.update('members', { id: m.id }, { photo_path: path }) : api.rpc('set_my_photo', { p_member: m.id, p_path: path }))
+    if (m.photo_path) api.removeFile(m.photo_path).catch(() => {})   // only tidying up: the new photo is already saved
+  }
+  return <div className="face"><Avatar name={m.name} path={m.photo_path} />{(admin || mine) && <>
+    <PhotoButtons front={mine} max={FACE} onPick={async b => save(await api.upload(b, `photos/${me.user_id}/`))} />
+    {m.photo_path && <Confirm label={t('removePhoto')} sure={t('confirmRemove')} onYes={() => act(() => save(null))} />}</>}</div>
 }
