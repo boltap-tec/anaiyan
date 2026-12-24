@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Copy, Download, MessageCircle, Send, Users } from 'lucide-react'
 import { borrowerDue, borrowerLoans, waLink } from '../calc'
 import { drawCard, toBlob, type CardRow } from '../card'
-import { day, getLang, inr, t } from '../i18n'
+import { day, inr, t, ta, tamilWords } from '../i18n'
 import { useStore } from '../store'
 import type { Data, Ev } from '../types'
 import { Sheet } from '../ui'
@@ -13,18 +13,20 @@ const native = () => (window as { AnaiyanShare?: Native }).AnaiyanShare
 const inApp = navigator.userAgent.includes('AnaiyanApp'), phone = matchMedia('(pointer: coarse)').matches
 function loanRows(d: Data, ev: Ev, borrowerId: number): CardRow[] {
   const loans = borrowerLoans(d, ev, borrowerId), due = borrowerDue(d, ev, borrowerId).interest, one = loans.length === 1 ? loans[0] : undefined
-  const months = (m: number) => `${t('interest')} (${d.settings[0].monthly_rate}% × ${m} ${t('months')})`
-  return [...(one ? [{ label: t('loanDate'), value: day(one.start_date) }, { label: t('principal'), value: inr(one.principal) }] : loans.map(l => ({ label: `${t('principal')} · ${day(l.start_date)}`, value: inr(l.principal) }))),
+  const months = (m: number) => `${ta('interest')} (${d.settings[0].monthly_rate}% × ${m} ${ta('months')})`
+  return [...(one ? [{ label: ta('loanDate'), value: day(one.start_date, true) }, { label: ta('principal'), value: inr(one.principal) }] : loans.map(l => ({ label: `${ta('principal')} · ${day(l.start_date, true)}`, value: inr(l.principal) }))),
     ...loans.filter(l => l.interest > 0).map(l => ({ label: months(l.months), value: inr(l.interest) })),
-    ...loans.filter(l => l.waiting && l.arrears > 0).map(l => ({ label: t('arrears'), value: inr(l.arrears) })),
-    ...(due > 0 ? [{ label: t('interestDue'), value: inr(due), big: true }] : [])]
+    ...loans.filter(l => l.waiting && l.arrears > 0).map(l => ({ label: ta('arrears'), value: inr(l.arrears) })),
+    ...(due > 0 ? [{ label: ta('interestDue'), value: inr(due), big: true }] : [])]
 }
 /** Picture and text for WhatsApp: event details for everyone, and the loan as well for a borrower. */
 export function ShareSheet({ ev, who, borrowerId, onClose }: { ev: Ev; who?: Person; borrowerId?: number; onClose: () => void }) {
   const { d } = useStore(), fund = d.settings[0].fund_name, loan = borrowerId ? loanRows(d, ev, borrowerId) : []
-  const when = new Date(ev.event_date + 'T00:00').toLocaleDateString(getLang() ? 'ta-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-  const card = { fund, title: ev.title, date: when, hello: who && `${t('hello')}, ${who.name}`, message: ev.message ?? undefined, facts: ev.tax_amount > 0 ? [{ label: t('taxPerFamily'), value: inr(ev.tax_amount) }] : [], loanTitle: t('loanDetails'), loan, closing: t('allWelcome') }
-  const text = [ev.message || `${fund}\n${ev.title} · ${when}`, loan.length ? `${who?.name}\n${loan.map(r => `${r.label}: ${r.value}`).join('\n')}` : ''].filter(Boolean).join('\n\n')
+  const when = new Date(ev.event_date + 'T00:00').toLocaleDateString('ta-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  // A title like "Dec-26" only repeats the date shown below it.
+  const title = /^[a-z]{3,9}[-\s']*\d{2,4}$/i.test(ev.title.trim()) ? undefined : tamilWords(ev.title), message = ev.message ? tamilWords(ev.message) : undefined
+  const card = { fund, heading: ta('invitation'), title, date: when, hello: who && `${ta('hello')}, ${who.name}`, message, facts: ev.tax_amount > 0 ? [{ label: ta('taxPerFamily'), value: inr(ev.tax_amount) }] : [], loanTitle: ta('loanDetails'), loan, closing: ta('allWelcome') }
+  const text = [message || [fund, title, when].filter(Boolean).join('\n'), loan.length ? `${who?.name}\n${loan.map(r => `${r.label}: ${r.value}`).join('\n')}` : ''].filter(Boolean).join('\n\n')
   return <PictureSheet title={who?.name ?? ev.title} text={text} id={JSON.stringify(card)} draw={() => drawCard(card)} mobile={who?.mobile} onClose={onClose} />
 }
 /** Shows a picture and sends it to WhatsApp the best way this device can. The picture is drawn again when `id` changes. */
