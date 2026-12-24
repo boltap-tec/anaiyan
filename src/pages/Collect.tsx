@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, MessageCircle } from 'lucide-react'
 import { api } from '../api'
-import { openEvent, sortedEvents, taxRows, waLink } from '../calc'
+import { openEvent, sortedEvents, taxReceived, taxRows, waLink } from '../calc'
 import { day, inr, t } from '../i18n'
 import { useStore } from '../store'
 import { LateTaxSheet } from './LateTax'
@@ -10,13 +10,13 @@ export function CollectPage() {
   const { d, admin, act } = useStore(), events = sortedEvents(d).reverse()
   const [evId, setEv] = useState((openEvent(d) ?? events[0])?.id), [q, setQ] = useState(''), [show, setShow] = useState<'all' | 'pending' | 'paid'>('all'), [pick, setPick] = useState<number>(), [busy, setBusy] = useState<number>()
   const ev = d.events.find(e => e.id === evId); if (!ev) return <Empty text={t('noEvent')} />
-  const rows = taxRows(d, ev), fam = rows.filter(r => r.member.kind === 'member'), paid = fam.filter(r => r.status === 'paid').length, can = admin && !ev.closed, old = admin && ev.closed
+  const rows = taxRows(d, ev), fam = rows.filter(r => r.member.kind === 'member'), paid = fam.filter(r => r.status === 'paid').length, got = taxReceived(d, ev), can = admin && !ev.closed, old = admin && ev.closed
   const list = rows.filter(r => hit(q, r.member.name, r.member.name_en, r.member.code, r.member.mobile) && (show === 'all' || (show === 'paid') === (r.status === 'paid')))
   const sel = rows.find(r => r.member.id === pick)
   const quick = async (id: number, amount: number) => { if (busy) return; setBusy(id); await act(() => api.insert('tax_payments', { event_id: ev.id, member_id: id, amount, paid_on: ev.event_date })); setBusy(undefined) }
   return <>
-    <section className="card slim"><div className="row"><select aria-label={t('event')} value={ev.id} onChange={e => setEv(+e.target.value)}>{events.map(e => <option key={e.id} value={e.id}>{e.title} · {t(e.closed ? 'closed' : 'open')}</option>)}</select><strong className="big">{inr(rows.reduce((a, r) => a + r.amount, 0))}</strong></div>
-      <Bar part={paid} whole={fam.length} /><small>{paid} / {fam.length} {t('paid')}</small></section>
+    <section className="card slim"><div className="row"><select aria-label={t('event')} value={ev.id} onChange={e => setEv(+e.target.value)}>{events.map(e => <option key={e.id} value={e.id}>{e.title} · {t(e.closed ? 'closed' : 'open')}</option>)}</select><strong className="big">{inr(got.total)}</strong></div>
+      <Bar part={paid} whole={fam.length} /><small>{paid} / {fam.length} {t('paid')}{got.late > 0 && ` · ${t('lateTax')}: ${inr(got.late)}`}</small></section>
     <SearchBox value={q} onChange={setQ} />
     <Chips value={show} onChange={setShow} options={[['all', t('all')], ['pending', `${t('pending')} (${fam.length - paid})`], ['paid', `${t('paid')} (${paid})`]]} />
     <ul className="list">{list.map(r => <li key={r.member.id}>

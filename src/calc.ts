@@ -71,6 +71,11 @@ export function taxRows(d: Data, ev: Ev) {
 }
 /** Tax still owed for every event, newest first; events with nothing owed are left out. */
 export const pendingTaxByEvent = (d: Data) => sortedEvents(d).reverse().map(ev => { const rows = taxRows(d, ev).filter(r => r.due > 0); return { ev, rows, total: round2(sum(rows.map(r => r.due))) } }).filter(g => g.rows.length)
+/** Tax money that came in during an event: its own tax plus old tax collected then. Old tax collected later belongs to the later event. */
+export function taxReceived(d: Data, ev: Ev) {
+  const own = sum(d.tax_payments.filter(x => x.event_id === ev.id).map(x => x.amount)), late = sum(d.late_tax.filter(x => x.event_id === ev.id).map(x => x.amount))
+  return { own: round2(own), late: round2(late), total: round2(own + late) }
+}
 export function waLink(mobile: string | null, text: string) {
   const n = (mobile ?? '').replace(/\D/g, '')
   return `https://wa.me/${n.length === 10 ? '91' + n : n}?text=${encodeURIComponent(text)}`

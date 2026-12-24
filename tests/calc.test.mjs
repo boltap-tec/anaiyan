@@ -25,6 +25,7 @@ test('pending tax event by event', () => {
 test('old tax collected later: clears the old due, cash counts in the event that received it', () => {
   const d = base(); d.events[0].tax_amount = 1000; const cash = c.cashInHand(d), old = c.eventBook(d, d.events[0]).receipts
   d.late_tax = [{ id: 1, tax_event_id: 1, member_id: 2, event_id: 2, amount: 400, paid_on: '2026-12-27' }]
+  assert.deepEqual(d.events.map(e => c.taxReceived(d, e)), [{ own: 999, late: 0, total: 999 }, { own: 700, late: 400, total: 1100 }])
   const row = () => c.taxRows(d, d.events[0]).find(r => r.member.id === 2)
   assert.deepEqual([row().status, row().due], ['part', 600]); assert.equal(c.cashInHand(d), cash + 400); assert.equal(c.eventBook(d, d.events[0]).receipts, old)
   d.tax_payments.forEach(x => { x.paid_on = '2026-12-27' }); d.cash_entries.forEach(x => { x.entry_date = '2026-12-27' })
