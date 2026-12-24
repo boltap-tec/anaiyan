@@ -1,12 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Table } from './types'
-export type AuthEvent = { email: string | null; recovery?: boolean }
+export type AuthEvent = { id: string | null }
 export interface Api {
   onAuth(cb: (a: AuthEvent) => void): () => void
-  signIn(email: string, password: string): Promise<void>
-  signUp(email: string, password: string): Promise<boolean>
+  signIn(mobile: string, password: string): Promise<void>
   signOut(): Promise<void>
-  sendReset(email: string): Promise<void>
   setPassword(password: string): Promise<void>
   list(table: Table): Promise<any[]>
   insert(table: Table, row: object): Promise<any>
@@ -20,16 +18,14 @@ export interface Api {
 function supabaseApi(): Api {
   const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_KEY)
   const ok = (r: { data: any; error: any }) => { if (r.error) throw r.error; return r.data }
-  const key: Partial<Record<Table, string>> = { categories: 'name', app_users: 'email' }
+  const key: Partial<Record<Table, string>> = { categories: 'name', app_users: 'user_id' }
   return {
     onAuth(cb) {
-      const { data } = sb.auth.onAuthStateChange((e, s) => cb({ email: s?.user.email ?? null, recovery: e === 'PASSWORD_RECOVERY' }))
+      const { data } = sb.auth.onAuthStateChange((_, s) => cb({ id: s?.user.id ?? null }))
       return () => data.subscription.unsubscribe()
     },
-    async signIn(email, password) { ok(await sb.auth.signInWithPassword({ email, password })) },
-    async signUp(email, password) { return !!(ok(await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } })) as any).session },
+    async signIn(mobile, password) { ok(await sb.auth.signInWithPassword({ email: `${mobile}@mobile.invalid`, password })) },
     async signOut() { const { error } = await sb.auth.signOut({ scope: 'local' }); if (error) throw error },
-    async sendReset(email) { ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin })) },
     async setPassword(password) { ok(await sb.auth.updateUser({ password })) },
     async list(table) {
       const all: any[] = []

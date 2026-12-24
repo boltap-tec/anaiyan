@@ -1,0 +1,37 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { fresh } from './engine.mjs'
+const settle = (q, term, months, paid, repaid, topup) => q('select settle_loan($1,1,$2,$3,$4,$5,$6)', [term, months, paid, repaid, topup, '2026-04-01'])
+const terms = q => q('select id, principal::float p, arrears::float a, settled s, interest::float i from loan_terms order by id')
+
+test('loan lifecycle', async () => {
+  const { as, q } = await fresh(); await as('9000000001')
+  await q('select give_loan(1,1,30000,$1)', ['2026-01-01'])
+  await assert.rejects(settle(q, 1, 3, 1351, 0, 0), /more than the interest due/)
+  await assert.rejects(settle(q, 1, 3, 1000, 30000, 0), /Collect all the interest/)
+  await assert.rejects(settle(q, 1, 3, 1350, 30001, 0), /more than the loan/)
+  await settle(q, 1, 3, 1000, 10000, 5000)
+  let r = await terms(q)
+  assert.deepEqual(r[0], { id: 1, p: 30000, a: 0, s: true, i: 1350 })
+  assert.deepEqual([r[1].p, r[1].a, r[1].s], [25000, 350, false])
+  await assert.rejects(settle(q, 1, 3, 1350, 0, 0), /already settled/)
+  await settle(q, r[1].id, 2, 1100, 25000, 0)           // 750 + 350 arrears
+  assert.equal((await terms(q)).filter(x => !x.s).length, 0)
+  await assert.rejects(q('select undo_loan(1)'), /later payment first/)
+  await q('select undo_loan($1)', [r[1].id]); await q('select undo_loan(1)')
+  r = await terms(q)
+  assert.equal(r.length, 1); assert.equal(r[0].s, false)
+  await q('select undo_loan(1)'); assert.equal((await terms(q)).length, 0)
+})
+test('closed event is locked, one open event', async () => {
+  const { as, q } = await fresh(); await as('9000000001')
+  await q('select give_loan(1,1,1000,$1)', ['2026-01-01'])
+  await q(`insert into tax_payments(event_id,member_id,amount) values (1,1,500)`)
+  await assert.rejects(q(`insert into tax_payments(event_id,member_id,amount) values (1,1,500)`), /duplicate key/)
+  await assert.rejects(q(`insert into events(title,event_date) values ('E2','2026-05-01')`), /one_open_event/)
+  await q('update events set closed=true')
+  await assert.rejects(q(`delete from tax_payments`), /closed/)
+  await assert.rejects(q(`insert into cash_entries(event_id,category,payment) values (1,'Food',5)`), /closed/)
+  await assert.rejects(settle(q, 1, 3, 45, 0, 0), /closed/)
+  await assert.rejects(q('select undo_loan(1)'), /closed/)
+})

@@ -1,9 +1,10 @@
-"""Usage: python -X utf8 scripts/make_seed.py <workbook.xlsx> <admin email>
-Writes private/seed.sql and private/setup.sql (everything in one paste). Both hold personal data: never commit."""
+"""Usage: python -X utf8 scripts/make_seed.py <workbook.xlsx> <admin mobile>
+Writes private/seed.sql (data), setup.sql (new project) and update-logins.sql (project set up with email logins). All hold personal data: never commit."""
 import sys, pathlib, openpyxl
 root = pathlib.Path(__file__).resolve().parent.parent
 wb = openpyxl.load_workbook(sys.argv[1], data_only=True)
-admin = sys.argv[2].strip().lower()
+admin = sys.argv[2].strip()
+assert admin.isdigit() and len(admin) == 10
 def rows(n):
     it = wb[n].iter_rows(values_only=True); h = next(it)
     return [dict(zip(h, r)) for r in it if any(c not in (None, '') for c in r)]
@@ -17,7 +18,6 @@ def phone(v): return str(int(v)) if isinstance(v, (int, float)) else v
 out = []
 def ins(t, cols, vals):
     out.append(f"insert into public.{t} ({cols}) values\n" + ",\n".join("(" + ", ".join(map(q, v)) + ")" for v in vals) + ";")
-ins('app_users', 'email, role', [(admin, 'admin')])
 mem = rows('Main_Data'); mid = {m['Ref_Number']: i for i, m in enumerate(mem, 1)}
 ins('members', 'id, code, name, name_en, mobile, kind', [(mid[m['Ref_Number']], m['Ref_Number'], m['Name'], m['Ref_Name'], phone(m['Mobile_No']),
     'other' if m['Ref_Number'].startswith('Other') else 'member') for m in mem])
@@ -52,8 +52,20 @@ for t in ('members', 'events', 'borrowers', 'loan_terms'):
 seed = "begin;\n" + "\n".join(out) + "\ncommit;\n"
 (root / 'private').mkdir(exist_ok=True)
 (root / 'private/seed.sql').write_text(seed, encoding='utf-8')
-s = root / 'supabase'
-parts = [(s / 'schema.sql').read_text('utf-8'), (s / 'platform.sql').read_text('utf-8'), seed, (s / 'guards.sql').read_text('utf-8')]
-body = "\n".join(p.replace("begin;\n", "", 1).replace("\ncommit;\n", "\n") if ("begin;\n" in p) else p for p in parts)
-(root / 'private/setup.sql').write_text("begin;\n" + body + "\ncommit;\n", encoding='utf-8')
+sql = lambda n: (root / 'supabase' / n).read_text('utf-8')
+strip = lambda x: x.replace("begin;\n", "", 1).replace("\ncommit;\n", "\n") if "begin;\n" in x else x
+HEAD = """begin;
+-- Change ONLY the next line: put your admin password between the quotes (6 or more characters), then press Run.
+select set_config('app.admin_password', 'TYPE-PASSWORD-HERE', true);
+
+do $$ begin if current_setting('app.admin_password') like 'TYPE-PASS%' then raise exception 'Password not typed yet: change line 3, then run again'; end if; end $$;
+"""
+ADMIN = f"select public.set_login('{admin}', null, 'admin', current_setting('app.admin_password'));\n"
+BACKFILL = """select public.set_login(mobile, name, 'member', null) from public.members m
+where active and kind = 'member' and mobile ~ '^[6-9][0-9]{9}$' and not exists (select 1 from public.app_users u where u.mobile = m.mobile);
+update public.app_users u set name = m.name from public.members m where m.mobile = u.mobile and u.name is null;
+"""
+write = lambda n, x: (root / 'private' / n).write_text(x, encoding='utf-8')
+write('setup.sql', HEAD + strip(sql('schema.sql')) + strip(sql('platform.sql')) + sql('logins.sql') + ADMIN + strip(seed) + BACKFILL + sql('guards.sql') + "commit;\n")
+write('update-logins.sql', HEAD + sql('logins.sql') + ADMIN + BACKFILL + "commit;\n")
 print('events', order, '| members', len(mem), '| tax', sum(t['Amount'] is not None for t in tax), '| loans', len(loans), '| cash', len(cash), '| borrowers', len(names))

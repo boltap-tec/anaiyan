@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Home, HandCoins, Landmark, BookOpen, Users, FileText, Settings as Cog, LogOut, Languages, Menu } from 'lucide-react'
+import { Home, HandCoins, Landmark, BookOpen, Users, FileText, Settings as Cog, LogOut, Languages, Menu, KeyRound } from 'lucide-react'
 import { api, type AuthEvent } from './api'
+import { cleanMobile } from './calc'
 import { errorText, getLang, setLang, t, type Key } from './i18n'
 import { StoreProvider, useStore } from './store'
-import { Field, Form } from './ui'
+import { Field, Form, Sheet } from './ui'
 import { HomePage } from './pages/Home'
 import { CollectPage } from './pages/Collect'
 import { LoansPage } from './pages/Loans'
@@ -19,19 +20,18 @@ const read = () => location.hash.replace(/^#\/?/, '')
 const Logo = () => <img src="/icon.svg" alt="" className="logo" />
 
 export function App() {
-  const [auth, setAuth] = useState<AuthEvent>(), [recover, setRecover] = useState(false), [, redraw] = useState(0)
-  useEffect(() => api.onAuth(a => { if (a.recovery) setRecover(true); setAuth(old => old && old.email === a.email ? old : a) }), [])
+  const [auth, setAuth] = useState<AuthEvent>(), [, redraw] = useState(0)
+  useEffect(() => api.onAuth(a => { setAuth(old => old && old.id === a.id ? old : a) }), [])
   const flip = () => { setLang(getLang() ? 0 : 1); redraw(n => n + 1) }
   if (!auth) return <div className="center"><Logo /></div>
-  if (recover) return <Login flip={flip} recover={() => setRecover(false)} />
-  if (!auth.email) return <Login flip={flip} />
-  return <StoreProvider key={auth.email} email={auth.email}
+  if (!auth.id) return <Login flip={flip} />
+  return <StoreProvider key={auth.id} userId={auth.id}
     fallback={(err, retry) => <div className="center"><Logo />{err && <><h2>{t('loadFail')}</h2><p>{err}</p><button className="primary" onClick={retry}>{t('retry')}</button><button onClick={() => api.signOut()}>{t('signOut')}</button></>}</div>}
-    denied={<div className="center"><Logo /><h2>{t('noAccess')}</h2><p>{t('noAccessHelp')}<br /><b>{auth.email}</b></p><button className="primary" onClick={() => location.reload()}>{t('retry')}</button><button onClick={() => api.signOut()}>{t('signOut')}</button></div>}>
+    denied={<div className="center"><Logo /><h2>{t('noAccess')}</h2><p>{t('noAccessHelp')}</p><button className="primary" onClick={() => location.reload()}>{t('retry')}</button><button onClick={() => api.signOut()}>{t('signOut')}</button></div>}>
     <Shell flip={flip} /></StoreProvider>
 }
 function Shell({ flip }: { flip: () => void }) {
-  const { d, admin } = useStore(), [page, setPage] = useState(read), [more, setMore] = useState(false), [online, setOnline] = useState(navigator.onLine)
+  const { d, admin } = useStore(), [page, setPage] = useState(read), [more, setMore] = useState(false), [online, setOnline] = useState(navigator.onLine), [pw, setPw] = useState(false)
   useEffect(() => {
     const go = () => { setPage(read()); setMore(false); scrollTo(0, 0) }, net = () => setOnline(navigator.onLine)
     addEventListener('hashchange', go); addEventListener('online', net); addEventListener('offline', net)
@@ -39,28 +39,35 @@ function Shell({ flip }: { flip: () => void }) {
   }, [])
   const items = nav.filter(n => admin || n[0] !== 'settings'), cur = items.find(n => n[0] === page) ?? items[0], Page = cur[4]
   const link = ([to, long, short, Icon]: typeof nav[number], small?: boolean) => <a key={to} href={'#/' + to} aria-current={cur[0] === to ? 'page' : undefined}><Icon /><span>{t(small ? short : long)}</span></a>
-  const tools = <><button onClick={flip}><Languages /><span>{getLang() ? 'English' : 'தமிழ்'}</span></button><button onClick={() => api.signOut()}><LogOut /><span>{t('signOut')}</span></button></>
+  const tools = <><button onClick={() => setPw(true)}><KeyRound /><span>{t('changePw')}</span></button><button onClick={flip}><Languages /><span>{getLang() ? 'English' : 'தமிழ்'}</span></button><button onClick={() => api.signOut()}><LogOut /><span>{t('signOut')}</span></button></>
   return <div className="shell">
     <aside><div className="brand"><Logo /><b>{d.settings[0].fund_name}</b></div><nav>{items.map(n => link(n))}</nav><div className="tools">{tools}</div></aside>
     <main>{!online && <p className="offline" role="alert">{t('offline')}</p>}<h1>{t(cur[1])}</h1><Page /></main>
     {more && <div className="more" onClick={() => setMore(false)}><nav>{items.slice(4).map(n => link(n))}{tools}</nav></div>}
+    {pw && <PasswordSheet onClose={() => setPw(false)} />}
     <nav className="tabs">{items.slice(0, 4).map(n => link(n, true))}<button aria-expanded={more} className={items.indexOf(cur) > 3 ? 'on' : ''} onClick={() => setMore(!more)}><Menu /><span>{t('more')}</span></button></nav>
   </div>
 }
-function Login({ flip, recover }: { flip: () => void; recover?: () => void }) {
-  const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [create, setCreate] = useState(false), [msg, setMsg] = useState<{ m: string; bad?: boolean }>()
-  const go = async (fn: () => Promise<string | void>) => { setMsg(undefined); try { const m = await fn(); if (m) setMsg({ m }) } catch (e) { setMsg({ m: errorText(e), bad: true }) } }
+function PasswordSheet({ onClose }: { onClose: () => void }) {
+  const { act, me, toast } = useStore(), [pw, setPw] = useState(''), [again, setAgain] = useState('')
+  return <Sheet title={t('changePw')} onClose={onClose}><Form label={t('save')} onSubmit={async () => {
+    if (pw !== again) return toast(t('pwDiffer'), true)
+    if (me.role === 'admin' && pw === me.mobile) return toast(t('pwNotMobile'), true)
+    if (await act(() => api.setPassword(pw))) onClose()
+  }}><Field label={t('newPassword')}><input type="password" autoComplete="new-password" minLength={6} maxLength={72} required value={pw} onChange={e => setPw(e.target.value)} /></Field>
+    <Field label={t('pwAgain')}><input type="password" autoComplete="new-password" required value={again} onChange={e => setAgain(e.target.value)} /></Field></Form></Sheet>
+}
+function Login({ flip }: { flip: () => void }) {
+  const [mobile, setMobile] = useState(''), [pw, setPw] = useState(''), [err, setErr] = useState<string>()
   return <div className="login"><div className="hero"><Logo /><h1>அணையான்</h1><p>{t('tagline')}</p></div><div className="card">
-    <Form label={t(recover ? 'save' : create ? 'signUp' : 'signIn')} onSubmit={() => go(async () => {
-      if (recover) { await api.setPassword(pw); recover(); return }
-      if (create) return await api.signUp(email.trim(), pw) ? undefined : t('checkMail')
-      await api.signIn(email.trim(), pw)
-    })}>
-      {recover ? <h2>{t('newPassword')}</h2> : <Field label={t('email')}><input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></Field>}
-      <Field label={t('password')}><input type="password" autoComplete={create || recover ? 'new-password' : 'current-password'} minLength={create || recover ? 8 : undefined} required value={pw} onChange={e => setPw(e.target.value)} /></Field>
-      {msg && <p className={msg.bad ? 'note bad' : 'note'} role="status">{msg.m}</p>}
-    </Form>
-    {!recover && <div className="links"><button onClick={() => { setCreate(!create); setMsg(undefined) }}>{t(create ? 'signIn' : 'signUp')}</button>
-      {!create && <button onClick={() => go(async () => { if (!email) return t('needEmail'); await api.sendReset(email.trim()); return t('checkMail') })}>{t('forgot')}</button>}</div>}
+    <Form label={t('signIn')} onSubmit={async () => {
+      setErr(undefined)
+      const n = cleanMobile(mobile); if (!n) return setErr(t('badMobile'))
+      try { await api.signIn(n, pw) } catch (e) { setErr(errorText(e)) }
+    }}>
+      <Field label={t('mobile')}><input type="tel" inputMode="numeric" autoComplete="username" required value={mobile} onChange={e => setMobile(e.target.value)} /></Field>
+      <Field label={t('password')}><input type="password" autoComplete="current-password" required value={pw} onChange={e => setPw(e.target.value)} /></Field>
+      {err && <p className="note bad" role="alert">{err}</p>}
+    </Form><p className="hint"><small>{t('forgotHelp')}</small></p>
     <button className="lang" onClick={flip}>{getLang() ? 'English' : 'தமிழ்'}</button></div></div>
 }

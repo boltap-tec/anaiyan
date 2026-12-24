@@ -47,3 +47,8 @@ export function waLink(mobile: string | null, text: string) {
   const n = (mobile ?? '').replace(/\D/g, '')
   return `https://wa.me/${n.length === 10 ? '91' + n : n}?text=${encodeURIComponent(text)}`
 }
+/** Ten digits, accepting spaces and a leading 0 or +91. */
+export function cleanMobile(v: string) {
+  const n = v.replace(/\D/g, '').replace(/^(?:0|91)(?=\d{10}$)/, '')
+  return /^[6-9]\d{9}$/.test(n) ? n : null
+}

@@ -18,3 +18,4 @@ test('cash flow: legacy excluded, carried loans not counted as new cash', () => 
 })
 test('tax status', () => { const d = base(); assert.deepEqual(c.taxRows(d, d.events[1]).map(r => [r.status, r.due]), [['paid', 0], ['part', 300], ['pending', 0]]) })
 test('whatsapp number', () => assert.match(c.waLink('90000 00001', 'a b'), /wa\.me\/919000000001\?text=a%20b/))
+test('mobile clean-up', () => { for (const v of ['9000000001', '+91 90000 00001', '09000000001']) assert.equal(c.cleanMobile(v), '9000000001'); assert.equal(c.cleanMobile('12345'), null); assert.equal(c.cleanMobile('9100000001'), '9100000001') })

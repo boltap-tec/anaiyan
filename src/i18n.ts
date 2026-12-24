@@ -1,11 +1,11 @@
 const T = {
   home: ['Home', 'முகப்பு'], collect: ['Collect tax', 'வரி வசூல்'], collectShort: ['Tax', 'வரி'], loans: ['Loans', 'கடன்'], cash: ['Cash book', 'வரவு செலவு'], cashShort: ['Cash', 'பணம்'],
   members: ['Members', 'உறுப்பினர்கள்'], reports: ['Reports', 'அறிக்கை'], settings: ['Settings', 'அமைப்புகள்'], more: ['More', 'மேலும்'],
-  signIn: ['Sign in', 'உள்நுழை'], signUp: ['Create account', 'கணக்கை உருவாக்கு'], signOut: ['Sign out', 'வெளியேறு'], email: ['Email', 'மின்னஞ்சல்'], password: ['Password', 'கடவுச்சொல்'],
-  forgot: ['Forgot password?', 'கடவுச்சொல் மறந்துவிட்டதா?'], newPassword: ['Choose a new password', 'புதிய கடவுச்சொல்'], needEmail: ['Enter your email first', 'முதலில் மின்னஞ்சலை உள்ளிடவும்'],
-  checkMail: ['Check your email and open the link we sent.', 'மின்னஞ்சலில் வந்த இணைப்பைத் திறக்கவும்.'],
+  signIn: ['Sign in', 'உள்நுழை'], signOut: ['Sign out', 'வெளியேறு'], password: ['Password', 'கடவுச்சொல்'],
+  newPassword: ['New password', 'புதிய கடவுச்சொல்'], pwAgain: ['Type it again', 'மீண்டும் உள்ளிடவும்'], changePw: ['Change password', 'கடவுச்சொல்லை மாற்று'], pwDiffer: ['The two passwords are different', 'இரு கடவுச்சொற்களும் பொருந்தவில்லை'], pwNotMobile: ['An admin password cannot be the mobile number', 'நிர்வாகியின் கடவுச்சொல் கைபேசி எண்ணாக இருக்கக் கூடாது'],
+  forgotHelp: ['Members: your password is your mobile number unless you changed it. Forgot it? Ask an admin.', 'உறுப்பினர்கள்: மாற்றவில்லை எனில் உங்கள் கைபேசி எண்ணே கடவுச்சொல். மறந்தால் நிர்வாகியிடம் கேளுங்கள்.'], badMobile: ['Enter a 10-digit mobile number', '10 இலக்க கைபேசி எண்ணை உள்ளிடவும்'], badLogin: ['Wrong mobile number or password', 'கைபேசி எண் அல்லது கடவுச்சொல் தவறு'],
   tagline: ['Temple fund, tax and loans in one place', 'கோவில் நிதி, வரி, கடன் ஒரே இடத்தில்'],
-  noAccess: ['This account has no access yet', 'இந்தக் கணக்குக்கு அனுமதி இல்லை'], noAccessHelp: ['Ask an admin to add your email in Settings:', 'இந்த மின்னஞ்சலைச் சேர்க்க நிர்வாகியிடம் கேளுங்கள்:'],
+  noAccess: ['This account has no access yet', 'இந்தக் கணக்குக்கு அனுமதி இல்லை'], noAccessHelp: ['Ask an admin to add your mobile number in Settings.', 'அமைப்புகளில் உங்கள் எண்ணைச் சேர்க்க நிர்வாகியிடம் கேளுங்கள்.'],
   cashInHand: ['Cash in hand', 'கையிருப்பு'], totalFund: ['Total fund', 'மொத்த நிதி'], onLoan: ['Out on loan', 'கடனில் உள்ளது'], activeLoans: ['active loans', 'நடப்புக் கடன்கள்'],
   taxCollected: ['Tax collected', 'வசூலான வரி'], interestPending: ['Interest pending', 'நிலுவை வட்டி'], interestPaid: ['Interest collected', 'வசூலான வட்டி'], expenses: ['Expenses', 'செலவுகள்'],
   noEvent: ['No event is open', 'நடப்பு நிகழ்வு இல்லை'], noEventHelp: ['Start an event to collect tax and interest and record expenses.', 'வரி, வட்டி வசூலிக்க புதிய நிகழ்வைத் தொடங்கவும்.'],
@@ -25,7 +25,7 @@ const T = {
   addMember: ['Add member', 'உறுப்பினர் சேர்'], code: ['Number', 'எண்'], photo: ['Photo', 'படம்'], active: ['Active', 'செயலில்'], inactive: ['Inactive', 'செயலில் இல்லை'], typeOther: ['Collection group (not a family)', 'குழு வசூல் (குடும்பம் அல்ல)'], call: ['Call', 'அழை'],
   summary: ['Summary', 'சுருக்கம்'], print: ['Print', 'அச்சிடு'], download: ['Download CSV', 'CSV பதிவிறக்கு'], share: ['Share on WhatsApp', 'வாட்ஸ்அப்பில் பகிர்'], pendingTax: ['Pending tax', 'நிலுவை வரி'], loanList: ['Loan list', 'கடன் பட்டியல்'], total: ['Total', 'மொத்தம்'],
   fund: ['Fund', 'நிதி'], fundName: ['Fund name', 'நிதியின் பெயர்'], rate: ['Interest % per month', 'மாத வட்டி %'], openingCash: ['Opening cash', 'தொடக்கக் கையிருப்பு'], openingHelp: ['The real cash in hand when you started using this app.', 'இந்தச் செயலியைத் தொடங்கியபோது கையில் இருந்த பணம்.'],
-  events: ['Events', 'நிகழ்வுகள்'], categories: ['Categories', 'வகைகள்'], logins: ['Logins', 'பயனர்கள்'], admin: ['Admin', 'நிர்வாகி'], member: ['View only', 'பார்வை மட்டும்'], add: ['Add', 'சேர்'], loginsHelp: ['They create their own account with this email. View-only people can see all loans and phone numbers.', 'இந்த மின்னஞ்சலில் அவர்களே கணக்கை உருவாக்குவர். பார்வையாளர்கள் எல்லா விவரங்களையும் காணலாம்.'],
+  events: ['Events', 'நிகழ்வுகள்'], categories: ['Categories', 'வகைகள்'], logins: ['Logins', 'பயனர்கள்'], admin: ['Admin', 'நிர்வாகி'], member: ['View only', 'பார்வை மட்டும்'], add: ['Add', 'சேர்'], loginsHelp: ['Members with a mobile number get a view-only login automatically: the number is both username and password. They can see all loans and phone numbers. Admins can edit and need their own password.', 'கைபேசி எண் உள்ள உறுப்பினர்களுக்கு பார்வை அனுமதி தானாகக் கிடைக்கும்: எண்ணே பயனர்பெயரும் கடவுச்சொல்லும். அவர்கள் எல்லா கடன்களையும் எண்களையும் காணலாம். நிர்வாகிகள் திருத்தலாம்; தனி கடவுச்சொல் தேவை.'], addLogin: ['Add login', 'பயனர் சேர்'], role: ['Access', 'அனுமதி'], pwKeep: ['Leave empty to keep the current password', 'மாற்ற வேண்டாம் எனில் காலியாக விடவும்'], pwDefault: ['Leave empty to use the mobile number', 'காலியாக விட்டால் கைபேசி எண்ணே கடவுச்சொல்'],
   empty: ['Nothing here yet', 'எதுவும் இல்லை'], offline: ['No internet. Changes cannot be saved.', 'இணையம் இல்லை. சேமிக்க முடியாது.'], retry: ['Try again', 'மீண்டும் முயல்'], loadFail: ['Could not load the data', 'தரவை ஏற்ற முடியவில்லை'],
 } as const
 export type Key = keyof typeof T
@@ -38,6 +38,7 @@ export const day = (s: string) => new Date(s + 'T00:00').toLocaleDateString(lang
 export const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
 export function errorText(e: any): string {
   const m = String(e?.message ?? e)
+  if (/Invalid login credentials/i.test(m)) return t('badLogin')
   if (/one_open_event/.test(m)) return 'Close the current event first'
   if (/duplicate key/.test(m)) return 'This already exists'
   if (/foreign key/.test(m)) return 'This is in use and cannot be deleted'
