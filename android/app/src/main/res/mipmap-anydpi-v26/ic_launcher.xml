@@ -1,0 +1,1 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/maroon"/><foreground><inset android:drawable="@drawable/lamp" android:inset="12%"/></foreground></adaptive-icon>

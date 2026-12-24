@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' }
+android {
+  namespace 'com.anaiyan.app'
+  compileSdk 36
+  defaultConfig {
+    applicationId 'com.anaiyan.app'
+    minSdk 26
+    targetSdk 36
+    versionCode 1
+    versionName '1.0'
+    buildConfigField 'String', 'SITE_URL', "\"${project.property('siteUrl')}\""
+  }
+  buildFeatures { buildConfig true }
+}

@@ -1,0 +1,11 @@
+export type Member = { id: number; code: string; name: string; name_en: string | null; mobile: string | null; photo_path: string | null; kind: 'member' | 'other'; active: boolean }
+export type Borrower = { id: number; name: string; mobile: string | null; member_id: number | null }
+export type Ev = { id: number; title: string; event_date: string; tax_amount: number; interest_months: number; message: string | null; closed: boolean; legacy: boolean }
+export type Tax = { id: number; event_id: number; member_id: number; amount: number; paid_on: string }
+export type Category = { name: string; kind: 'receipt' | 'payment'; system: boolean }
+export type Cash = { id: number; event_id: number; entry_date: string; category: string; receipt: number; payment: number; remarks: string | null; attachment_path: string | null; legacy_attachment: string | null }
+export type Loan = { id: number; borrower_id: number; event_id: number; parent_id: number | null; start_date: string; principal: number; arrears: number; settled: boolean; settled_event_id: number | null; paid_on: string | null; months: number | null; interest: number | null; interest_paid: number; principal_repaid: number; topup: number }
+export type Settings = { id: number; fund_name: string; monthly_rate: number; opening_cash: number }
+export type AppUser = { email: string; role: 'admin' | 'member' }
+export type Data = { members: Member[]; borrowers: Borrower[]; events: Ev[]; tax_payments: Tax[]; categories: Category[]; cash_entries: Cash[]; loan_terms: Loan[]; settings: Settings[]; app_users: AppUser[] }
+export type Table = keyof Data

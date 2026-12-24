@@ -1,0 +1,95 @@
+package com.anaiyan.app;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.webkit.*;
+import android.widget.*;
+
+/** Shows the live website, so every website update appears here without reinstalling. */
+public class MainActivity extends Activity {
+  private static final int PICK = 1;
+  private WebView web;
+  private LinearLayout error;
+  private boolean failed;
+  private ValueCallback<Uri[]> picking;
+
+  @Override protected void onCreate(Bundle state) {
+    super.onCreate(state);
+    FrameLayout root = new FrameLayout(this);
+    root.setBackgroundColor(getColor(R.color.maroon));
+    web = new WebView(this);
+    root.addView(web);
+    error = new LinearLayout(this);
+    error.setOrientation(LinearLayout.VERTICAL);
+    error.setGravity(Gravity.CENTER);
+    error.setBackgroundColor(0xFFFBF6EC);
+    TextView text = new TextView(this);
+    text.setText(R.string.offline); text.setTextSize(20); text.setGravity(Gravity.CENTER); text.setTextColor(getColor(R.color.maroon));
+    Button retry = new Button(this);
+    retry.setText(R.string.retry); retry.setAllCaps(false);
+    retry.setOnClickListener(v -> { if (web.getUrl() == null) web.loadUrl(BuildConfig.SITE_URL); else web.reload(); });
+    error.addView(text);
+    error.addView(retry, new LinearLayout.LayoutParams(-2, -2));
+    error.setVisibility(View.GONE);
+    root.addView(error);
+    setContentView(root);
+    if (Build.VERSION.SDK_INT >= 30) {
+      getWindow().setDecorFitsSystemWindows(false);
+      root.setOnApplyWindowInsetsListener((v, all) -> {
+        Insets i = all.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+        v.setPadding(i.left, i.top, i.right, i.bottom);
+        return WindowInsets.CONSUMED;
+      });
+    }
+    WebSettings s = web.getSettings();
+    s.setJavaScriptEnabled(true);
+    s.setDomStorageEnabled(true);
+    s.setAllowFileAccess(false);
+    s.setAllowContentAccess(false);
+    s.setUserAgentString(s.getUserAgentString() + " AnaiyanApp/1");
+    Uri site = Uri.parse(BuildConfig.SITE_URL);
+    web.setWebViewClient(new WebViewClient() {
+      @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+        Uri u = r.getUrl();
+        if ("https".equals(u.getScheme()) && site.getHost().equals(u.getHost())) return false;
+        // WhatsApp, phone calls and other sites open in their own app
+        if (r.isForMainFrame() && ("https".equals(u.getScheme()) || "tel".equals(u.getScheme()))) {
+          try { startActivity(new Intent("tel".equals(u.getScheme()) ? Intent.ACTION_DIAL : Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException ignored) { }
+        }
+        return true;
+      }
+      @Override public void onPageStarted(WebView v, String url, Bitmap icon) { failed = false; }
+      @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+        if (r.isForMainFrame()) { failed = true; error.setVisibility(View.VISIBLE); }
+      }
+      @Override public void onPageFinished(WebView v, String url) { if (!failed) error.setVisibility(View.GONE); }
+    });
+    web.setWebChromeClient(new WebChromeClient() {
+      @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+        if (picking != null) picking.onReceiveValue(null);
+        picking = cb;
+        try { startActivityForResult(p.createIntent(), PICK); return true; }
+        catch (ActivityNotFoundException e) { picking = null; return false; }
+      }
+    });
+    if (state == null || web.restoreState(state) == null) web.loadUrl(BuildConfig.SITE_URL);
+    if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::back);
+  }
+  private void back() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
+  @SuppressWarnings("deprecation") @Override public void onBackPressed() { back(); }
+  @Override protected void onActivityResult(int code, int result, Intent data) {
+    super.onActivityResult(code, result, data);
+    if (code == PICK && picking != null) { picking.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); picking = null; }
+  }
+  @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
+  @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+}

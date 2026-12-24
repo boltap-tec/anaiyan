@@ -1,0 +1,33 @@
+import { useState } from 'react'
+import { Plus, Paperclip } from 'lucide-react'
+import { api } from '../api'
+import { cashInHand, eventFlow, openEvent, sortedEvents } from '../calc'
+import { day, inr, t, today } from '../i18n'
+import { useStore } from '../store'
+import type { Cash, Ev } from '../types'
+import { Chips, Confirm, Empty, Field, Form, Money, PhotoInput, Sheet, useUrl } from '../ui'
+export function CashPage() {
+  const { d, admin } = useStore(), events = sortedEvents(d).reverse(), [id, setId] = useState((openEvent(d) ?? events[0])?.id), [edit, setEdit] = useState<Cash | 'new'>()
+  const ev = d.events.find(e => e.id === id); if (!ev) return <Empty text={t('noEvent')} />
+  const f = eventFlow(d, ev), can = admin && !ev.closed, rows = d.cash_entries.filter(c => c.event_id === ev.id).sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.id - a.id)
+  const auto = ([['taxCollected', f.tax], ['interestPaid', f.interest], ['loanRepaid', f.repaid], ['loanGiven', -f.lent]] as const).filter(x => x[1])
+  return <>
+    <section className="card slim"><div className="row"><select aria-label={t('event')} value={ev.id} onChange={e => setId(+e.target.value)}>{events.map(e => <option key={e.id} value={e.id}>{e.title} · {t(e.legacy ? 'history' : e.closed ? 'closed' : 'open')}</option>)}</select><span><small>{t('cashInHand')}</small> <b>{inr(cashInHand(d))}</b></span></div>
+      <div className="stats three"><div><small>{t('receipt')}</small><b className="in">{inr(f.receipts)}</b></div><div><small>{t('payment')}</small><b className="out">{inr(f.payments)}</b></div><div><small>{t('net')}</small><b>{inr(f.net)}</b></div></div></section>
+    {ev.legacy && <p className="note">{t('oldNote')}</p>}{can && <button className="primary wide" onClick={() => setEdit('new')}><Plus />{t('addEntry')}</button>}
+    <ul className="list">{auto.map(([k, v]) => <li key={k}><span className="who"><span><b>{t(k)}</b><small>{t('auto')}</small></span></span><b className={v > 0 ? 'in' : 'out'}>{inr(v)}</b></li>)}
+      {rows.map(c => <li key={c.id}><button className="who" onClick={() => setEdit(c)}><span><b>{c.category}</b><small>{day(c.entry_date)}{c.remarks && ` · ${c.remarks}`}</small></span></button>{(c.attachment_path || c.legacy_attachment) && <Paperclip size={16} aria-label={t('bill')} />}<b className={c.receipt ? 'in' : 'out'}>{inr(c.receipt - c.payment)}</b></li>)}</ul>
+    {!rows.length && !auto.length && <Empty />}
+    {edit && <EntrySheet key={edit === 'new' ? 0 : edit.id} c={edit === 'new' ? undefined : edit} ev={ev} can={can} onClose={() => setEdit(undefined)} />}
+  </>
+}
+function EntrySheet({ c, ev, can, onClose }: { c?: Cash; ev: Ev; can: boolean; onClose: () => void }) {
+  const { d, act } = useStore(), [kind, setKind] = useState<'payment' | 'receipt'>(c?.receipt ? 'receipt' : 'payment'), [cat, setCat] = useState(c?.category ?? ''), [amt, setAmt] = useState(c ? String(c.receipt || c.payment) : ''), [on, setOn] = useState(c?.entry_date ?? today()), [rem, setRem] = useState(c?.remarks ?? ''), [bill, setBill] = useState(c?.attachment_path ?? null), url = useUrl(bill)
+  if (!can && c) return <Sheet title={c.category} onClose={onClose}><p className="big">{inr(c.receipt - c.payment)}</p><p>{day(c.entry_date)}</p>{c.remarks && <p>{c.remarks}</p>}{c.legacy_attachment && <p className="note">{t('oldBill')}</p>}{url && <img className="bill" src={url} alt={t('bill')} />}</Sheet>
+  return <Sheet title={t(c ? 'editEntry' : 'addEntry')} onClose={onClose}><Form label={t('save')} extra={c && <Confirm label={t('remove')} sure={t('confirmRemove')} onYes={async () => { if (await act(() => api.remove('cash_entries', { id: c.id }))) onClose() }} />}
+    onSubmit={async () => { const row = { event_id: ev.id, category: cat, entry_date: on, receipt: kind === 'receipt' ? +amt : 0, payment: kind === 'payment' ? +amt : 0, remarks: rem.trim() || null, attachment_path: bill }; if (await act(() => c ? api.update('cash_entries', { id: c.id }, row) : api.insert('cash_entries', row))) onClose() }}>
+    <Chips value={kind} onChange={k => { setKind(k); setCat('') }} options={[['payment', t('payment')], ['receipt', t('receipt')]]} />
+    <Field label={t('category')}><select required value={cat} onChange={e => setCat(e.target.value)}><option value="" />{d.categories.filter(x => x.kind === kind && (!x.system || x.name === cat)).map(x => <option key={x.name}>{x.name}</option>)}</select></Field>
+    <div className="two"><Field label={t('amount')}><Money required value={amt} onChange={setAmt} /></Field><Field label={t('date')}><input type="date" required value={on} onChange={e => setOn(e.target.value)} /></Field></div>
+    <Field label={t('remarks')}><input value={rem} onChange={e => setRem(e.target.value)} /></Field><PhotoInput label={t('bill')} path={bill} onPath={setBill} /></Form></Sheet>
+}
