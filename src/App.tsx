@@ -5,6 +5,7 @@ import { cleanMobile } from './calc'
 import { errorText, getLang, setLang, t, type Key } from './i18n'
 import { StoreProvider, useStore } from './store'
 import { Field, Form, Sheet } from './ui'
+import type { AppUser } from './types'
 import { HomePage } from './pages/Home'
 import { CollectPage } from './pages/Collect'
 import { LoansPage } from './pages/Loans'
@@ -27,6 +28,7 @@ export function App() {
   if (!auth.id) return <Login flip={flip} />
   return <StoreProvider key={auth.id} userId={auth.id}
     fallback={(err, retry) => <div className="center"><Logo />{err && <><h2>{t('loadFail')}</h2><p>{err}</p><button className="primary" onClick={retry}>{t('retry')}</button><button onClick={() => api.signOut()}>{t('signOut')}</button></>}</div>}
+    choosePin={(me, done) => <div className="login"><div className="hero"><Logo /><h1>{t('choosePin')}</h1><p>{t('choosePinHelp')}</p></div><div className="card"><PinForm me={me} onDone={done} /><button className="lang" onClick={() => api.signOut()}>{t('signOut')}</button></div></div>}
     denied={<div className="center"><Logo /><h2>{t('noAccess')}</h2><p>{t('noAccessHelp')}</p><button className="primary" onClick={() => location.reload()}>{t('retry')}</button><button onClick={() => api.signOut()}>{t('signOut')}</button></div>}>
     <Shell flip={flip} /></StoreProvider>
 }
@@ -48,14 +50,19 @@ function Shell({ flip }: { flip: () => void }) {
     <nav className="tabs">{items.slice(0, 4).map(n => link(n, true))}<button aria-expanded={more} className={items.indexOf(cur) > 3 ? 'on' : ''} onClick={() => setMore(!more)}><Menu /><span>{t('more')}</span></button></nav>
   </div>
 }
+function PinForm({ me, onDone }: { me: AppUser; onDone: () => void }) {
+  const [pin, setPin] = useState(''), [again, setAgain] = useState(''), [err, setErr] = useState<string>(), min = me.role === 'admin' ? 6 : 4
+  return <Form label={t('save')} onSubmit={async () => {
+    setErr(undefined)
+    if (pin !== again) return setErr(t('pwDiffer'))
+    try { await api.rpc('change_pin', { p_pin: pin }); onDone() } catch (e) { setErr(errorText(e)) }
+  }}><Field label={t('newPassword')} help={t(min === 6 ? 'pinMin6' : 'pinMin4')}><input type="password" autoComplete="new-password" minLength={min} maxLength={72} required value={pin} onChange={e => setPin(e.target.value)} /></Field>
+    <Field label={t('pwAgain')}><input type="password" autoComplete="new-password" required value={again} onChange={e => setAgain(e.target.value)} /></Field>
+    {err && <p className="note bad" role="alert">{err}</p>}</Form>
+}
 function PasswordSheet({ onClose }: { onClose: () => void }) {
-  const { act, me, toast } = useStore(), [pw, setPw] = useState(''), [again, setAgain] = useState('')
-  return <Sheet title={t('changePw')} onClose={onClose}><Form label={t('save')} onSubmit={async () => {
-    if (pw !== again) return toast(t('pwDiffer'), true)
-    if (me.role === 'admin' && pw === me.mobile) return toast(t('pwNotMobile'), true)
-    if (await act(() => api.setPassword(pw))) onClose()
-  }}><Field label={t('newPassword')}><input type="password" autoComplete="new-password" minLength={6} maxLength={72} required value={pw} onChange={e => setPw(e.target.value)} /></Field>
-    <Field label={t('pwAgain')}><input type="password" autoComplete="new-password" required value={again} onChange={e => setAgain(e.target.value)} /></Field></Form></Sheet>
+  const { me, toast } = useStore()
+  return <Sheet title={t('changePw')} onClose={onClose}><PinForm me={me} onDone={() => { toast(t('saved')); onClose() }} /></Sheet>
 }
 function Login({ flip }: { flip: () => void }) {
   const [mobile, setMobile] = useState(''), [pw, setPw] = useState(''), [err, setErr] = useState<string>()

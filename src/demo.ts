@@ -35,7 +35,6 @@ export function demoApi(): Api {
       auth = { id: u.id }; onAuth(auth)
     },
     async signOut() { auth = { id: null }; onAuth(auth) },
-    async setPassword(pw) { await (await ready).query(`update auth.users set encrypted_password = extensions.crypt($1, extensions.gen_salt('bf', 6)) where id = $2`, [pw, auth.id]) },
     async list(t) { return (await run(`select coalesce(json_agg(t), '[]') j from (select * from public.${t} order by 1) t`))[0].j },
     async insert(t, row) { const k = Object.keys(row); return (await write(`insert into public.${t} (${k.join(',')}) values (${k.map((_, i) => `$${i + 1}`)}) returning *`, Object.values(row)))[0] },
     async update(t, m, row) { const k = Object.keys(row); some(await write(`update public.${t} set ${k.map((c, i) => `"${c}" = $${i + 1}`)} where ${where(m, k.length)} returning 1`, [...Object.values(row), ...Object.values(m)])) },

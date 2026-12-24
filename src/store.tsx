@@ -6,7 +6,7 @@ const tables: Table[] = ['members', 'borrowers', 'events', 'tax_payments', 'cate
 type Store = { d: Data; admin: boolean; me: AppUser; act: (fn: () => Promise<any>, msg?: string) => Promise<boolean>; toast: (m: string, bad?: boolean) => void }
 const Ctx = createContext<Store>(null!)
 export const useStore = () => useContext(Ctx)
-export function StoreProvider({ userId, children, fallback, denied }: { userId: string; children: ReactNode; fallback: (err?: string, retry?: () => void) => ReactNode; denied: ReactNode }) {
+export function StoreProvider({ userId, children, fallback, denied, choosePin }: { userId: string; children: ReactNode; fallback: (err?: string, retry?: () => void) => ReactNode; denied: ReactNode; choosePin: (me: AppUser, done: () => void) => ReactNode }) {
   const [d, setD] = useState<Data>(), [err, setErr] = useState<string>(), [note, setNote] = useState<{ m: string; bad?: boolean }>()
   const seq = useRef(0), timer = useRef(0), noteTimer = useRef(0), box = useRef<HTMLDivElement>(null)
   // popover puts the message above any open dialog
@@ -32,6 +32,7 @@ export function StoreProvider({ userId, children, fallback, denied }: { userId: 
   }, [refresh, toast])
   if (!d) return <>{fallback(err, refresh)}</>
   const me = d.app_users.find(u => u.user_id === userId)
+  if (me?.must_change) return <>{choosePin(me, refresh)}</>
   if (!me || !d.settings.length) return <>{denied}</>
   return <Ctx.Provider value={{ d, admin: me.role === 'admin', me, act, toast }}>{children}
     <div ref={box} popover="manual" className={'toast' + (note?.bad ? ' bad' : '')} role="status">{note?.m}</div></Ctx.Provider>

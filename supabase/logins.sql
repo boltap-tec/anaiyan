@@ -1,11 +1,16 @@
--- Mobile-number logins. Runs after schema.sql, and safely on a project that is already in use.
+-- Mobile-number logins, starting PIN 1234. Runs after schema.sql; safe to run again (that resets every PIN to 1234).
 -- Supabase stores each login under the internal address <mobile>@mobile.invalid; no SMS or email is ever sent.
+drop trigger if exists member_login_new on public.members;
+drop trigger if exists member_login_change on public.members;
+drop function if exists public.sync_member_login(), public.save_login(text,text,text,text), public.remove_login(text),
+  public.set_login(text,text,text,text), public.change_pin(text);
 drop table public.app_users;
 create table public.app_users (
   user_id uuid primary key references auth.users(id) on delete cascade,
   mobile text not null unique check (mobile ~ '^[6-9][0-9]{9}$'),
   name text,
-  role text not null check (role in ('admin','member'))
+  role text not null check (role in ('admin','member')),
+  must_change boolean not null default false  -- an admin on the starting PIN has no access until they choose their own
 );
 create trigger last_admin after update or delete on public.app_users
   for each statement execute function public.guard_last_admin();
@@ -15,7 +20,7 @@ grant select on public.app_users to authenticated;  -- changes only through the 
 
 create or replace function public.app_role() returns text
 language sql stable security definer set search_path = '' as
-$$ select role from public.app_users where user_id = auth.uid() $$;
+$$ select role from public.app_users where user_id = auth.uid() and not must_change $$;
 create policy read_own on public.app_users for select to authenticated using (user_id = (select auth.uid()));
 create policy admin_read on public.app_users for select to authenticated using ((select public.app_role()) = 'admin');
 
@@ -27,12 +32,11 @@ begin
   if p_mobile is null or p_mobile !~ '^[6-9][0-9]{9}$' then raise exception 'Enter a 10-digit mobile number'; end if;
   if p_role is null or p_role not in ('admin','member') then raise exception 'Unknown role'; end if;
   select user_id, role into v_id, v_old from public.app_users where mobile = p_mobile;
-  if v_pass is null and p_role = 'admin' and v_old is distinct from 'admin' then raise exception 'An admin needs their own password'; end if;
-  if v_pass is null and v_id is null then v_pass := p_mobile; end if;
-  if v_pass is null and v_old = 'admin' and p_role = 'member' then v_pass := p_mobile; end if;
-  if length(v_pass) < 6 then raise exception 'Password needs at least 6 characters'; end if;
-  if length(v_pass) > 72 then raise exception 'Password is too long'; end if;
-  if p_role = 'admin' and v_pass = p_mobile then raise exception 'An admin password cannot be the mobile number'; end if;
+  if v_pass is null and v_old is distinct from p_role then v_pass := '1234'; end if;  -- new login or changed role
+  if length(v_pass) < 4 then raise exception 'PIN needs at least 4 characters'; end if;
+  if p_role = 'admin' and v_pass <> '1234' and length(v_pass) < 6 then raise exception 'An admin PIN needs at least 6 characters'; end if;
+  if length(v_pass) > 72 then raise exception 'PIN is too long'; end if;
+  if p_role = 'admin' and v_pass = p_mobile then raise exception 'An admin PIN cannot be the mobile number'; end if;
   if v_id is null then select id into v_id from auth.users where email = v_email; end if;
   if v_id is null then
     v_id := gen_random_uuid();
@@ -44,10 +48,27 @@ begin
     values (gen_random_uuid(), v_id::text, v_id, jsonb_build_object('sub', v_id::text, 'email', v_email, 'email_verified', true), 'email', now(), now(), now());
   elsif v_pass is not null then
     update auth.users set encrypted_password = extensions.crypt(v_pass, extensions.gen_salt('bf', 10)), email_confirmed_at = coalesce(email_confirmed_at, now()), updated_at = now() where id = v_id;
-    delete from auth.sessions where user_id = v_id;  -- a new password signs out every device
+    delete from auth.sessions where user_id = v_id;  -- a new PIN signs out every device
   end if;
-  insert into public.app_users (user_id, mobile, name, role) values (v_id, p_mobile, nullif(trim(p_name), ''), p_role)
-  on conflict (user_id) do update set role = excluded.role, name = coalesce(excluded.name, public.app_users.name);
+  insert into public.app_users as u (user_id, mobile, name, role, must_change) values (v_id, p_mobile, nullif(trim(p_name), ''), p_role, p_role = 'admin' and v_pass is not distinct from '1234')
+  on conflict (user_id) do update set role = excluded.role, name = coalesce(excluded.name, u.name),
+    must_change = case when v_pass is null then u.must_change else excluded.must_change end;
+end $$;
+
+create function public.change_pin(p_pin text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u public.app_users;
+begin
+  select * into u from public.app_users where user_id = auth.uid();
+  if u.user_id is null then raise exception 'This account has no access'; end if;
+  if p_pin is null or p_pin = '1234' then raise exception 'Choose a PIN other than 1234'; end if;
+  if length(p_pin) < 4 then raise exception 'PIN needs at least 4 characters'; end if;
+  if length(p_pin) > 72 then raise exception 'PIN is too long'; end if;
+  if u.role = 'admin' and length(p_pin) < 6 then raise exception 'An admin PIN needs at least 6 characters'; end if;
+  if u.role = 'admin' and p_pin = u.mobile then raise exception 'An admin PIN cannot be the mobile number'; end if;
+  update auth.users set encrypted_password = extensions.crypt(p_pin, extensions.gen_salt('bf', 10)), updated_at = now() where id = u.user_id;
+  update public.app_users set must_change = false where user_id = u.user_id;
+  delete from auth.sessions where user_id = u.user_id and id::text is distinct from auth.jwt() ->> 'session_id';  -- sign out other devices
 end $$;
 
 create function public.save_login(p_mobile text, p_name text, p_role text, p_password text) returns void
@@ -86,5 +107,5 @@ create trigger member_login_change after update on public.members for each row
   when (old.mobile is distinct from new.mobile or old.active is distinct from new.active) execute function public.sync_member_login();
 
 revoke execute on function public.set_login(text,text,text,text), public.save_login(text,text,text,text), public.remove_login(text),
-  public.sync_member_login() from public, anon, authenticated;
-grant execute on function public.save_login(text,text,text,text), public.remove_login(text) to authenticated;
+  public.sync_member_login(), public.change_pin(text) from public, anon, authenticated;
+grant execute on function public.save_login(text,text,text,text), public.remove_login(text), public.change_pin(text) to authenticated;

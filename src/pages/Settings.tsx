@@ -24,12 +24,11 @@ export function SettingsPage() {
 }
 function LoginSheet({ u, onClose }: { u?: AppUser; onClose: () => void }) {
   const { act, me, toast } = useStore(), mine = u?.user_id === me.user_id, [mobile, setMobile] = useState(u?.mobile ?? ''), [name, setName] = useState(u?.name ?? ''), [role, setRole] = useState<AppUser['role']>(u?.role ?? 'member'), [pw, setPw] = useState('')
-  const needPw = role === 'admin' && u?.role !== 'admin'
   return <Sheet title={t(u ? 'edit' : 'addLogin')} onClose={onClose}><Form label={t('save')} extra={u && !mine && <Confirm label={t('remove')} sure={t('confirmRemove')} onYes={async () => { if (await act(() => api.rpc('remove_login', { p_mobile: u.mobile }))) onClose() }} />}
     onSubmit={async () => { const n = cleanMobile(mobile); if (!n) return toast(t('badMobile'), true); if (await act(() => api.rpc('save_login', { p_mobile: n, p_name: name.trim(), p_role: role, p_password: pw }))) onClose() }}>
     <Field label={t('mobile')}><input type="tel" inputMode="numeric" required disabled={!!u} value={mobile} onChange={e => setMobile(e.target.value)} /></Field>
     <Field label={t('name')}><input required value={name} onChange={e => setName(e.target.value)} /></Field>
     {!mine && <Field label={t('role')}><select value={role} onChange={e => setRole(e.target.value as AppUser['role'])}><option value="member">{t('member')}</option><option value="admin">{t('admin')}</option></select></Field>}
-    {!mine && <Field label={t('newPassword')} help={needPw ? undefined : t(u && u.role === role ? 'pwKeep' : 'pwDefault')}><input type="password" autoComplete="new-password" minLength={6} maxLength={72} required={needPw} value={pw} onChange={e => setPw(e.target.value)} /></Field>}
+    {!mine && <Field label={t('newPassword')} help={t(u && u.role === role ? 'pwKeep' : 'pwDefault')}><input type="password" autoComplete="new-password" minLength={4} maxLength={72} value={pw} onChange={e => setPw(e.target.value)} /></Field>}
   </Form></Sheet>
 }

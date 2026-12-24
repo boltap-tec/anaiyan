@@ -25,15 +25,15 @@ public class MainActivity extends Activity {
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
     FrameLayout root = new FrameLayout(this);
-    root.setBackgroundColor(getColor(R.color.maroon));
+    root.setBackgroundColor(getColor(R.color.brand));
     web = new WebView(this);
     root.addView(web);
     error = new LinearLayout(this);
     error.setOrientation(LinearLayout.VERTICAL);
     error.setGravity(Gravity.CENTER);
-    error.setBackgroundColor(0xFFFBF6EC);
+    error.setBackgroundColor(0xFFEFF7F6);
     TextView text = new TextView(this);
-    text.setText(R.string.offline); text.setTextSize(20); text.setGravity(Gravity.CENTER); text.setTextColor(getColor(R.color.maroon));
+    text.setText(R.string.offline); text.setTextSize(20); text.setGravity(Gravity.CENTER); text.setTextColor(getColor(R.color.brand));
     Button retry = new Button(this);
     retry.setText(R.string.retry); retry.setAllCaps(false);
     retry.setOnClickListener(v -> { if (web.getUrl() == null) web.loadUrl(BuildConfig.SITE_URL); else web.reload(); });

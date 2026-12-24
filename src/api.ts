@@ -5,7 +5,6 @@ export interface Api {
   onAuth(cb: (a: AuthEvent) => void): () => void
   signIn(mobile: string, password: string): Promise<void>
   signOut(): Promise<void>
-  setPassword(password: string): Promise<void>
   list(table: Table): Promise<any[]>
   insert(table: Table, row: object): Promise<any>
   update(table: Table, match: Record<string, any>, row: object): Promise<void>
@@ -26,7 +25,6 @@ function supabaseApi(): Api {
     },
     async signIn(mobile, password) { ok(await sb.auth.signInWithPassword({ email: `${mobile}@mobile.invalid`, password })) },
     async signOut() { const { error } = await sb.auth.signOut({ scope: 'local' }); if (error) throw error },
-    async setPassword(password) { ok(await sb.auth.updateUser({ password })) },
     async list(table) {
       const all: any[] = []
       for (let from = 0; ; from += 1000) {   // the API returns at most 1000 rows per request

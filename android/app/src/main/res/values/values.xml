@@ -2,9 +2,9 @@
   <string name="app_name">அணையான்</string>
   <string name="offline">இணையம் இல்லை · No internet</string>
   <string name="retry">மீண்டும் முயல் · Try again</string>
-  <color name="maroon">#6D1A26</color>
+  <color name="brand">#003F6B</color>
   <style name="App" parent="android:Theme.Material.Light.NoActionBar">
-    <item name="android:colorPrimary">@color/maroon</item><item name="android:windowBackground">@color/maroon</item>
-    <item name="android:statusBarColor">@color/maroon</item><item name="android:windowLightStatusBar">false</item>
+    <item name="android:colorPrimary">@color/brand</item><item name="android:windowBackground">@color/brand</item>
+    <item name="android:statusBarColor">@color/brand</item><item name="android:windowLightStatusBar">false</item>
   </style>
 </resources>

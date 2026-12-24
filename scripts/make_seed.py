@@ -1,5 +1,5 @@
 """Usage: python -X utf8 scripts/make_seed.py <workbook.xlsx> <admin mobile>
-Writes private/seed.sql (data), setup.sql (new project) and update-logins.sql (project set up with email logins). All hold personal data: never commit."""
+Writes private/seed.sql (data), setup.sql (new project), load-data.sql (data only, if missing) and update-logins.sql (project set up with email logins). All hold personal data: never commit."""
 import sys, pathlib, openpyxl
 root = pathlib.Path(__file__).resolve().parent.parent
 wb = openpyxl.load_workbook(sys.argv[1], data_only=True)
@@ -54,13 +54,8 @@ seed = "begin;\n" + "\n".join(out) + "\ncommit;\n"
 (root / 'private/seed.sql').write_text(seed, encoding='utf-8')
 sql = lambda n: (root / 'supabase' / n).read_text('utf-8')
 strip = lambda x: x.replace("begin;\n", "", 1).replace("\ncommit;\n", "\n") if "begin;\n" in x else x
-HEAD = """begin;
--- Change ONLY the next line: put your admin password between the quotes (6 or more characters), then press Run.
-select set_config('app.admin_password', 'TYPE-PASSWORD-HERE', true);
-
-do $$ begin if current_setting('app.admin_password') like 'TYPE-PASS%' then raise exception 'Password not typed yet: change line 3, then run again'; end if; end $$;
-"""
-ADMIN = f"select public.set_login('{admin}', null, 'admin', current_setting('app.admin_password'));\n"
+HEAD = "-- Paste everything and press Run. Nothing needs to be edited.\nbegin;\n"
+ADMIN = f"select public.set_login('{admin}', null, 'admin', null);\n"
 BACKFILL = """select public.set_login(mobile, name, 'member', null) from public.members m
 where active and kind = 'member' and mobile ~ '^[6-9][0-9]{9}$' and not exists (select 1 from public.app_users u where u.mobile = m.mobile);
 update public.app_users u set name = m.name from public.members m where m.mobile = u.mobile and u.name is null;
@@ -68,4 +63,19 @@ update public.app_users u set name = m.name from public.members m where m.mobile
 write = lambda n, x: (root / 'private' / n).write_text(x, encoding='utf-8')
 write('setup.sql', HEAD + strip(sql('schema.sql')) + strip(sql('platform.sql')) + sql('logins.sql') + ADMIN + strip(seed) + BACKFILL + sql('guards.sql') + "commit;\n")
 write('update-logins.sql', HEAD + sql('logins.sql') + ADMIN + BACKFILL + "commit;\n")
+LOAD = """-- Loads the old Excel data if the database is empty, then shows the counts. It never duplicates or overwrites anything.
+do $seed$ begin
+if exists (select 1 from public.members) or exists (select 1 from public.events) or exists (select 1 from public.loan_terms) or exists (select 1 from public.cash_entries)
+  or exists (select 1 from public.tax_payments) or exists (select 1 from public.borrowers) then return; end if;
+delete from public.categories;
+alter table public.tax_payments disable trigger guard_tax;
+alter table public.cash_entries disable trigger guard_cash;
+"""
+counts = [('Members', 'members', len(mem)), ('Events', 'events', len(order)), ('Tax payments', 'tax_payments', sum(t['Amount'] is not None for t in tax)),
+          ('Borrowers', 'borrowers', len(names)), ('Loan entries', 'loan_terms', len(loans)), ('Cash book entries', 'cash_entries', len(cash)), ('Categories', 'categories', len(rows('Category')))]
+write('load-data.sql', LOAD + "\n".join(out).replace('select setval(', 'perform setval(') + """
+alter table public.tax_payments enable trigger guard_tax;
+alter table public.cash_entries enable trigger guard_cash;
+end $seed$;
+""" + "\nunion all ".join(f"select '{l}' as data, {n} as in_excel, (select count(*) from public.{t}) as in_database" for l, t, n in counts) + ";\n")
 print('events', order, '| members', len(mem), '| tax', sum(t['Amount'] is not None for t in tax), '| loans', len(loans), '| cash', len(cash), '| borrowers', len(names))
