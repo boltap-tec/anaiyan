@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Check, MessageCircle, Plus } from 'lucide-react'
 import { api } from '../api'
-import { activeLoans, borrowerDue, dueMonths, interestFor, openEvent, outstanding, pendingInterest, round2, waLink } from '../calc'
+import { activeLoans, dueMonths, interestFor, openEvent, outstanding, pendingInterest, round2 } from '../calc'
 import { day, inr, t } from '../i18n'
 import { useStore } from '../store'
 import type { Borrower, Ev, Loan } from '../types'
+import { ShareIcon, ShareSheet } from './Share'
 import { Avatar, Chips, Confirm, Empty, Field, Form, hit, Money, SearchBox, Sheet } from '../ui'
 export function LoansPage() {
-  const { d, admin } = useStore(), ev = openEvent(d), [q, setQ] = useState(''), [show, setShow] = useState<'all' | 'pending' | 'done'>('all'), [pay, setPay] = useState<Loan>(), [who, setWho] = useState<number>(), [add, setAdd] = useState(false)
+  const { d, admin } = useStore(), ev = openEvent(d), [q, setQ] = useState(''), [show, setShow] = useState<'all' | 'pending' | 'done'>('all'), [pay, setPay] = useState<Loan>(), [who, setWho] = useState<number>(), [send, setSend] = useState<Borrower>(), [add, setAdd] = useState(false)
   const person = (l: Loan) => d.borrowers.find(b => b.id === l.borrower_id)!, rate = d.settings[0].monthly_rate
   const pend = ev ? pendingInterest(d, ev) : undefined, done = ev ? d.loan_terms.filter(l => l.settled_event_id === ev.id) : []
   const list = (show === 'done' ? done : show === 'pending' ? pend?.loans ?? [] : activeLoans(d)).filter(l => hit(q, person(l).name, person(l).mobile))
@@ -16,12 +17,13 @@ export function LoansPage() {
     {admin && ev && <button className="primary wide" onClick={() => setAdd(true)}><Plus />{t('newLoan')}</button>}{!ev && <p className="note">{t('noEventHelp')}</p>}
     <SearchBox value={q} onChange={setQ} />
     <Chips value={show} onChange={setShow} options={[['all', `${t('all')} (${activeLoans(d).length})`], ['pending', `${t('pending')} (${pend?.loans.length ?? 0})`], ['done', `${t('thisEvent')} (${done.length})`]]} />
-    <ul className="list">{list.map(l => { const b = person(l), m = ev ? dueMonths(d, l, ev) : 0, due = round2(l.arrears + interestFor(l.principal, m, rate)), waiting = ev && !l.settled && l.event_id !== ev.id
-      return <li key={l.id}><button className="who" onClick={() => setWho(b.id)}><Avatar name={b.name} /><span><b>{b.name}</b><small>{inr(l.principal)} · {day(l.start_date)} {!l.settled && t('since')}{waiting ? ` · ${t('interest')} ${inr(due)}` : l.arrears ? ` · ${t('arrears')} ${inr(l.arrears)}` : ''}</small></span></button>
+    <ul className="list loans">{list.map(l => { const b = person(l), m = ev ? dueMonths(d, l, ev) : 0, due = round2(l.arrears + interestFor(l.principal, m, rate)), waiting = ev && !l.settled && l.event_id !== ev.id
+      return <li key={l.id}><button className="who" onClick={() => setWho(b.id)}><Avatar name={b.name} /><span><b>{b.name}</b><small>{inr(l.principal)} · {day(l.start_date)} {!l.settled && t('since')}{waiting ? ` · ${t('interest')} ${inr(due)}` : l.arrears ? ` · ${t('arrears')} ${inr(l.arrears)}` : ''}</small></span></button>{ev && !l.settled && <ShareIcon name={b.name} onClick={() => setSend(b)} />}
         {l.settled ? <span className="tag ok"><Check size={16} />{inr(l.interest_paid + l.principal_repaid)}</span> : waiting && admin ? <button className="primary small" onClick={() => setPay(l)}>{t('collectPay')}</button> : waiting ? <span className="tag">{t('pending')}</span> : null}</li> })}</ul>
     {!list.length && <Empty />}
     {pay && ev && <Settle loan={pay} who={person(pay)} ev={ev} onClose={() => setPay(undefined)} />}
     {who && <BorrowerSheet b={d.borrowers.find(b => b.id === who)!} onClose={() => setWho(undefined)} />}
+    {send && ev && <ShareSheet ev={ev} who={send} borrowerId={send.id} onClose={() => setSend(undefined)} />}
     {add && ev && <NewLoan ev={ev} onClose={() => setAdd(false)} />}
   </>
 }
@@ -40,15 +42,14 @@ function Settle({ loan: l, who, ev, onClose }: { loan: Loan; who: Borrower; ev: 
   </Form></Sheet>
 }
 function BorrowerSheet({ b, onClose }: { b: Borrower; onClose: () => void }) {
-  const { d, admin, act } = useStore(), ev = openEvent(d), [edit, setEdit] = useState(false), [fix, setFix] = useState<number>(), [mobile, setMobile] = useState(b.mobile ?? ''), [name, setName] = useState(b.name), [mem, setMem] = useState(String(b.member_id ?? ''))
+  const { d, admin, act } = useStore(), ev = openEvent(d), [send, setSend] = useState(false), [edit, setEdit] = useState(false), [fix, setFix] = useState<number>(), [mobile, setMobile] = useState(b.mobile ?? ''), [name, setName] = useState(b.name), [mem, setMem] = useState(String(b.member_id ?? ''))
   const terms = d.loan_terms.filter(l => l.borrower_id === b.id).sort((x, y) => y.start_date.localeCompare(x.start_date) || y.id - x.id), title = (id: number | null) => d.events.find(e => e.id === id)?.title
-  const owed = ev && borrowerDue(d, ev, b.id)
-  const text = owed && [ev.message, `${b.name}\n${t('principal')}: ${inr(owed.principal)}\n${t('interestDue')}: ${inr(owed.interest)}`].filter(Boolean).join('\n\n')
   const canUndo = (l: Loan) => admin && ev && (l.settled ? l.settled_event_id === ev.id && !d.loan_terms.some(x => x.parent_id === l.id && x.settled) : l.event_id === ev.id && !l.parent_id)
   // a payment taken in the open event was worked out on the old principal, so that must be undone first
   const mustUndo = (l: Loan) => !!l.parent_id && l.event_id === ev?.id
   return <Sheet title={b.name} onClose={onClose}>
-    {owed && text && owed.interest > 0 && b.mobile && <a className="wa" target="_blank" rel="noreferrer" href={waLink(b.mobile, text)}><MessageCircle />{t('remind')}</a>}
+    {ev && terms.some(l => !l.settled) && <button className="wa" onClick={() => setSend(true)}><MessageCircle />{t('share')}</button>}
+    {send && ev && <ShareSheet ev={ev} who={b} borrowerId={b.id} onClose={() => setSend(false)} />}
     {edit ? <Form label={t('save')} onSubmit={async () => { if (await act(() => api.update('borrowers', { id: b.id }, { name: name.trim(), mobile: mobile.trim() || null, member_id: mem ? +mem : null }))) setEdit(false) }}>
       <Field label={t('name')}><input required value={name} onChange={e => setName(e.target.value)} /></Field><Field label={t('mobile')}><input type="tel" value={mobile} onChange={e => setMobile(e.target.value)} /></Field>
       <Field label={t('linkedMember')}><select value={mem} onChange={e => setMem(e.target.value)}><option value="">{t('none')}</option>{d.members.filter(m => m.kind === 'member').map(m => <option key={m.id} value={m.id}>{m.code} {m.name}</option>)}</select></Field></Form>

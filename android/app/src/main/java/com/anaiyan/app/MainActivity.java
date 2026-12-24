@@ -10,11 +10,13 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.*;
 import android.widget.*;
+import java.io.IOException;
 
 /** Shows the live website, so every website update appears here without reinstalling. */
 public class MainActivity extends Activity {
@@ -58,6 +60,7 @@ public class MainActivity extends Activity {
     s.setAllowFileAccess(false);
     s.setAllowContentAccess(false);
     s.setUserAgentString(s.getUserAgentString() + " AnaiyanApp/1");
+    web.addJavascriptInterface(new Object() { @JavascriptInterface public void send(String jpg, String text, String phone) { share(jpg, text, phone); } }, "AnaiyanShare");
     Uri site = Uri.parse(BuildConfig.SITE_URL);
     web.setWebViewClient(new WebViewClient() {
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -94,6 +97,22 @@ public class MainActivity extends Activity {
     Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, PhotoProvider.PHOTO).addFlags(allow);
     i.setClipData(ClipData.newRawUri(null, PhotoProvider.PHOTO));
     try { startActivityForResult(i, SHOOT); return true; } catch (ActivityNotFoundException e) { return false; }
+  }
+  /** Sends a picture made by the website to WhatsApp: straight to one number, or to WhatsApp's own list of people and groups. */
+  private void share(String jpg, String text, String phone) {
+    Uri uri;
+    try { uri = PhotoProvider.save(this, Base64.decode(jpg, Base64.DEFAULT)); }
+    catch (IOException | IllegalArgumentException e) { runOnUiThread(() -> Toast.makeText(this, R.string.share_failed, Toast.LENGTH_LONG).show()); return; }
+    Intent i = new Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    i.setClipData(ClipData.newRawUri(null, uri));
+    runOnUiThread(() -> {
+      for (String app : new String[] { "com.whatsapp", "com.whatsapp.w4b" }) {
+        Intent to = new Intent(i).setPackage(app);
+        if (phone.matches("\\d{8,15}")) to.putExtra("jid", phone + "@s.whatsapp.net");
+        try { startActivity(to); return; } catch (ActivityNotFoundException ignored) { }
+      }
+      startActivity(Intent.createChooser(i, null));
+    });
   }
   private void back() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
   @SuppressWarnings("deprecation") @Override public void onBackPressed() { back(); }

@@ -28,7 +28,7 @@ export function StoreProvider({ userId, children, fallback, denied, choosePin }:
     return () => { off(); document.removeEventListener('visibilitychange', seen); window.removeEventListener('online', soon); clearTimeout(timer.current) }
   }, [refresh])
   const act = useCallback(async (fn: () => Promise<any>, msg?: string) => {
-    try { await fn(); await refresh(); toast(msg ?? t('saved')); return true } catch (e) { toast(errorText(e), true); return false }
+    try { await fn(); await refresh(); toast(msg ?? t('saved')); return true } catch (e) { toast(errorText(e), true); await refresh(); return false }   // part of it may already be saved
   }, [refresh, toast])
   if (!d) return <>{fallback(err, refresh)}</>
   const me = d.app_users.find(u => u.user_id === userId)

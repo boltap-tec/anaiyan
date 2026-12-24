@@ -2,6 +2,7 @@
   <string name="app_name">அணையான்</string>
   <string name="offline">இணையம் இல்லை · No internet</string>
   <string name="retry">மீண்டும் முயல் · Try again</string>
+  <string name="share_failed">படத்தை அனுப்ப முடியவில்லை · Could not share the picture</string>
   <color name="brand">#003F6B</color>
   <style name="App" parent="android:Theme.Material.Light.NoActionBar">
     <item name="android:colorPrimary">@color/brand</item><item name="android:windowBackground">@color/brand</item>

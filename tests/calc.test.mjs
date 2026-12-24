@@ -14,6 +14,7 @@ test('due months and pending interest', () => {
 })
 test('one borrower: principal and interest for the loan message', () => {
   const d = base(); d.loan_terms = [loan({ arrears: 50 }), loan({ id: 2, principal: 10000 }), loan({ id: 3, borrower_id: 2 }), loan({ id: 4, event_id: 2 }), loan({ id: 5, settled: true })]
+  assert.deepEqual(c.borrowerLoans(d, d.events[1], 1).map(l => [l.principal, l.months, l.interest, l.arrears, l.waiting]), [[30000, 7, 3150, 50, true], [10000, 7, 1050, 0, true], [30000, 0, 0, 0, false]])
   assert.deepEqual(c.borrowerDue(d, d.events[1], 1), { principal: 40000, interest: 3150 + 1050 + 50 }); assert.deepEqual(c.borrowerDue(d, d.events[1], 9), { principal: 0, interest: 0 })
 })
 test('cash flow: legacy excluded, carried loans not counted as new cash', () => {
@@ -35,6 +36,13 @@ test('old tax collected later: clears the old due, cash counts in the event that
   d.tax_payments.forEach(x => { x.paid_on = '2026-12-27' }); d.cash_entries.forEach(x => { x.entry_date = '2026-12-27' })
   const b = c.eventBook(d, d.events[1]); assert.equal(b.income.find(g => g.auto === 'lateTax').total, 400); assert.equal(b.income.reduce((a, g) => a + g.total, 0), b.receipts)
   d.late_tax.push({ id: 2, tax_event_id: 1, member_id: 2, event_id: 2, amount: 600, paid_on: '2026-12-28' }); assert.deepEqual([row().status, row().due], ['paid', 0])
+})
+test('old tax due per member: closed earlier events only, oldest first', () => {
+  const d = base(); d.events[0].tax_amount = 1000; d.events.unshift({ id: 9, event_date: '2025-12-28', closed: true, legacy: true, tax_amount: 300 })
+  const open = d.events.find(e => e.id === 2), due = () => [...c.oldTaxDue(d, open)].map(([id, o]) => [id, o.map(x => [x.ev.id, x.due])])
+  assert.deepEqual(due(), [[1, [[9, 300], [1, 1]]], [2, [[9, 300], [1, 1000]]]])
+  d.late_tax = [{ id: 1, tax_event_id: 9, member_id: 2, event_id: 2, amount: 300, paid_on: '2026-12-27' }]
+  assert.deepEqual(due()[1], [2, [[1, 1000]]]); assert.equal(c.oldTaxDue(d, d.events[0]).size, 0)
 })
 test('whatsapp number', () => assert.match(c.waLink('90000 00001', 'a b'), /wa\.me\/919000000001\?text=a%20b/))
 test('mobile clean-up', () => { for (const v of ['9000000001', '+91 90000 00001', '09000000001']) assert.equal(c.cleanMobile(v), '9000000001'); assert.equal(c.cleanMobile('12345'), null); assert.equal(c.cleanMobile('9100000001'), '9100000001') })

@@ -30,6 +30,8 @@ export function borrowerDue(d: Data, ev: Ev, borrowerId: number) {
   const p = pendingInterest({ ...d, loan_terms: d.loan_terms.filter(l => l.borrower_id === borrowerId) }, ev)
   return { principal: round2(sum(p.loans.map(l => l.principal))), interest: round2(p.amount) }
 }
+/** Every running loan of one borrower with its interest at this event; a loan given at this event is not waiting for payment yet. */
+export const borrowerLoans = (d: Data, ev: Ev, borrowerId: number) => activeLoans(d).filter(l => l.borrower_id === borrowerId).map(l => { const months = dueMonths(d, l, ev); return { start_date: l.start_date, principal: l.principal, arrears: l.arrears, months, waiting: l.event_id !== ev.id, interest: interestFor(l.principal, months, d.settings[0].monthly_rate) } })
 /** Imported events carry their totals as typed cash entries; new ones are worked out from the source records. */
 export function eventFlow(d: Data, ev: Ev) {
   const cash = d.cash_entries.filter(c => c.event_id === ev.id)
@@ -78,6 +80,14 @@ export function taxRows(d: Data, ev: Ev) {
 }
 /** Tax still owed for every event, newest first; events with nothing owed are left out. */
 export const pendingTaxByEvent = (d: Data) => sortedEvents(d).reverse().map(ev => { const rows = taxRows(d, ev).filter(r => r.due > 0); return { ev, rows, total: round2(sum(rows.map(r => r.due))) } }).filter(g => g.rows.length)
+export type OldDue = { ev: Ev; due: number }
+/** Tax each member still owes for closed events before this one, oldest first. */
+export function oldTaxDue(d: Data, ev: Ev) {
+  const list = sortedEvents(d), owed = new Map<number, OldDue[]>()
+  for (const old of list.slice(0, list.findIndex(e => e.id === ev.id)).filter(e => e.closed))
+    for (const r of taxRows(d, old)) if (r.due > 0) owed.set(r.member.id, [...(owed.get(r.member.id) ?? []), { ev: old, due: r.due }])
+  return owed
+}
 /** Tax money that came in during an event: its own tax plus old tax collected then. Old tax collected later belongs to the later event. */
 export function taxReceived(d: Data, ev: Ev) {
   const own = sum(d.tax_payments.filter(x => x.event_id === ev.id).map(x => x.amount)), late = sum(d.late_tax.filter(x => x.event_id === ev.id).map(x => x.amount))

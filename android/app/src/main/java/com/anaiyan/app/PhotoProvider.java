@@ -10,25 +10,37 @@ import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
 
-/** Lends the camera app one private file to write the photo into, so no camera or storage permission is needed. */
+/** Lends the camera app one private file to write into, and WhatsApp the pictures being shared, so no camera or storage permission is needed. */
 public class PhotoProvider extends ContentProvider {
   static final Uri PHOTO = Uri.parse("content://com.anaiyan.app.photo/photo.jpg");
   static File file(Context c) { return new File(c.getCacheDir(), "photo.jpg"); }
-  private void check(Uri u) throws FileNotFoundException { if (!PHOTO.equals(u)) throw new FileNotFoundException(); }
+  /** Keeps a picture to share under a new name, and clears those older than a day. */
+  static Uri save(Context c, byte[] jpg) throws IOException {
+    long now = System.currentTimeMillis();
+    File[] old = c.getCacheDir().listFiles((dir, name) -> name.matches("share-\\d+\\.jpg"));
+    if (old != null) for (File f : old) if (now - f.lastModified() > 86400000L) f.delete();
+    String name = "share-" + now + ".jpg";
+    try (FileOutputStream out = new FileOutputStream(new File(c.getCacheDir(), name))) { out.write(jpg); }
+    return Uri.parse("content://com.anaiyan.app.photo/" + name);
+  }
+  private boolean shared(Uri u) { return u.getLastPathSegment() != null && u.getLastPathSegment().matches("share-\\d+\\.jpg"); }
+  private File find(Uri u) { return shared(u) ? new File(getContext().getCacheDir(), u.getLastPathSegment()) : file(getContext()); }
 
   @Override public boolean onCreate() { return true; }
   @Override public String getType(Uri u) { return "image/jpeg"; }
   @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {
-    check(u);
-    return ParcelFileDescriptor.open(file(getContext()), ParcelFileDescriptor.parseMode(mode));
+    if (!PHOTO.equals(u) && !shared(u)) throw new FileNotFoundException();
+    return ParcelFileDescriptor.open(find(u), shared(u) ? ParcelFileDescriptor.MODE_READ_ONLY : ParcelFileDescriptor.parseMode(mode));
   }
   @Override public Cursor query(Uri u, String[] cols, String where, String[] args, String order) {
     if (cols == null) cols = new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE };
     MatrixCursor c = new MatrixCursor(cols, 1);
     Object[] row = new Object[cols.length];
     for (int i = 0; i < cols.length; i++)
-      row[i] = OpenableColumns.DISPLAY_NAME.equals(cols[i]) ? "photo.jpg" : OpenableColumns.SIZE.equals(cols[i]) ? (Object) file(getContext()).length() : null;
+      row[i] = OpenableColumns.DISPLAY_NAME.equals(cols[i]) ? find(u).getName() : OpenableColumns.SIZE.equals(cols[i]) ? (Object) find(u).length() : null;
     c.addRow(row);
     return c;
   }
