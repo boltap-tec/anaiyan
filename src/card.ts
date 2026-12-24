@@ -94,9 +94,9 @@ function wrap(c: C, text: string, width: number) {
   return out
 }
 type Block = { h: number; draw: (y: number) => void }
+const loadFonts = (k: object) => Promise.all([400, 500, 700].map(w => document.fonts.load(font(40, w), JSON.stringify(k))))
 export async function drawCard(k: Card): Promise<HTMLCanvasElement> {
-  const all = JSON.stringify(k)
-  await Promise.all([400, 500, 700].map(w => document.fonts.load(font(40, w), all)))
+  await loadFonts(k)
   const cv = document.createElement('canvas'), c = cv.getContext('2d')!, inner = W - PAD * 2 - 20
   cv.width = W
   const text = (s: string, size: number, weight: number, color: string, gap = 0, lead = 1.42): Block => {
@@ -140,6 +140,49 @@ export async function drawCard(k: Card): Promise<HTMLCanvasElement> {
   for (const x of [128, W - 128]) for (const y of [top + 78, top + panel - 78]) kolam(c, x, y, 34)
   let y = top + 62; for (const b of blocks) { b.draw(y); y += b.h }
   for (let i = 0; i < 9; i++) diya(c, W / 2 + (i - 4) * 112, H - 74 + Math.abs(i - 4) * -5, i === 4 ? 56 : 44)
+  return cv
+}
+export type SheetSide = { title: string; rows: { label: string; value: string; part?: number }[]; total: string }
+export type Summary = { fund: string; title: string; totalLabel: string; income: SheetSide; expense: SheetSide; netLabel: string; working: string; net: string }
+/** The event's accounts as a two-sided sheet: money in on the left, money out on the right, what is left at the bottom. */
+export async function drawSummary(k: Summary): Promise<HTMLCanvasElement> {
+  await loadFonts(k)
+  const cv = document.createElement('canvas'), c = cv.getContext('2d')!, edge = 36, gap = 24, wide = (W - edge * 2 - gap) / 2, pad = 26, inner = wide - pad * 2
+  cv.width = W
+  const put = (s: string, x: number, y: number, size: number, weight: number, color: string, align: CanvasTextAlign = 'left', max?: number) => { c.font = font(size, weight); c.fillStyle = color; c.textAlign = align; c.textBaseline = 'middle'; c.fillText(s, x, y, max) }
+  const lay = (s: SheetSide) => s.rows.map(r => {
+    c.font = font(38, 700); const vw = c.measureText(r.value).width
+    c.font = font(33, 500); const lines = wrap(c, r.label, inner), two = lines.length > 1 || c.measureText(r.label).width + vw + 20 > inner
+    return { ...r, lines, two, h: (two ? lines.length * 46 + 52 : 58) + (r.part == null ? 0 : 16) + 26 }
+  })
+  c.font = font(62, 700); const name = wrap(c, k.fund, W - 140); c.font = font(38, 500); const sub = wrap(c, k.title, W - 140)
+  const sides = [{ s: k.income, rows: lay(k.income), x: edge, dark: '#0b5c36', light: '#1c9a5b', ink: '#137245' }, { s: k.expense, rows: lay(k.expense), x: edge + wide + gap, dark: '#8f1d17', light: '#d0503f', ink: '#b3261e' }]
+  const top = 170 + name.length * 82 + sub.length * 54 + 34, body = Math.max(120, ...sides.map(p => p.rows.reduce((a, r) => a + r.h, 0))) + 24, high = 92 + body + 100, band = top + high + 28, H = band + 210 + 130
+  cv.height = H   // also clears the canvas and its settings
+  c.fillStyle = grad(c, 0, 0, 0, H, '#003f6b', '#00617f', '#007a68', '#00302f'); c.fillRect(0, 0, W, H)
+  glow(c, W / 2, 230, 460, '#ffcf6b55'); garland(c)
+  name.forEach((l, i) => put(l, W / 2, 211 + i * 82, 62, 700, GOLD, 'center')); sub.forEach((l, i) => put(l, W / 2, 170 + name.length * 82 + 27 + i * 54, 38, 500, '#fff', 'center'))
+  for (const p of sides) {
+    c.save(); box(c, p.x, top, wide, high, 28); c.clip()
+    c.fillStyle = '#fffdf5'; c.fillRect(p.x, top, wide, high)
+    c.fillStyle = grad(c, p.x, 0, p.x + wide, 0, p.dark, p.light); c.fillRect(p.x, top, wide, 92); put(p.s.title, p.x + wide / 2, top + 48, 42, 700, '#fff', 'center')
+    let y = top + 104
+    p.rows.forEach((r, i) => {
+      const left = p.x + pad, right = left + inner
+      if (i) { c.fillStyle = '#e6dcc0'; c.fillRect(left, y, inner, 2) }
+      r.lines.forEach((l, n) => put(l, left, y + (r.two ? 36 + n * 46 : 42), 33, 500, '#2b2118'))
+      put(r.value, right, y + (r.two ? 36 + r.lines.length * 46 : 42), 38, 700, r.part == null ? '#00587a' : p.ink, 'right')
+      if (r.part != null) { const by = y + r.h - 20; c.fillStyle = '#ece4cd'; box(c, left, by, inner, 9, 5); c.fill(); c.fillStyle = grad(c, left, 0, right, 0, p.dark, p.light); box(c, left, by, Math.max(9, inner * r.part), 9, 5); c.fill() }
+      y += r.h
+    })
+    if (!p.rows.length) put('–', p.x + wide / 2, top + 92 + body / 2, 40, 500, '#5c4a35', 'center')
+    const ty = top + high - 100; c.fillStyle = '#fff1d0'; c.fillRect(p.x, ty, wide, 100); c.fillStyle = '#d98a1c'; c.fillRect(p.x, ty, wide, 4)
+    put(k.totalLabel, p.x + pad, ty + 53, 34, 700, '#2b2118'); c.font = font(34, 700); put(p.s.total, p.x + pad + inner, ty + 53, 46, 700, p.ink, 'right', inner - c.measureText(k.totalLabel).width - 16)
+    c.restore()
+  }
+  c.fillStyle = grad(c, edge, 0, W - edge, 0, '#5b1020', '#a3243a', '#5b1020'); box(c, edge, band, W - edge * 2, 200, 30); c.fill(); c.strokeStyle = GOLD; c.lineWidth = 4; box(c, edge + 10, band + 10, W - edge * 2 - 20, 180, 22); c.stroke()
+  put(k.netLabel, edge + 44, band + 72, 46, 700, '#fff3cf', 'left', 470); put(k.working, edge + 44, band + 134, 32, 500, '#ffe0b8', 'left', 470); put(k.net, W - edge - 44, band + 102, 82, 700, GOLD, 'right', 440)
+  for (let i = 0; i < 9; i++) diya(c, W / 2 + (i - 4) * 112, H - 50, i === 4 ? 50 : 40)
   return cv
 }
 export const toBlob = (cv: HTMLCanvasElement, type: string) => new Promise<Blob>((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('Could not make the picture')), type, .92))
