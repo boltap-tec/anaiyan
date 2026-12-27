@@ -6,6 +6,7 @@ const tables: Table[] = ['members', 'borrowers', 'events', 'tax_payments', 'cate
 type Store = { d: Data; admin: boolean; me: AppUser; act: (fn: () => Promise<any>, msg?: string) => Promise<boolean>; toast: (m: string, bad?: boolean) => void }
 const Ctx = createContext<Store>(null!)
 export const useStore = () => useContext(Ctx)
+export function useSync() { const [, redraw] = useState(0); useEffect(() => api.sync.watch(() => redraw(n => n + 1)), []); return api.sync.state }
 export function StoreProvider({ userId, children, fallback, denied, choosePin }: { userId: string; children: ReactNode; fallback: (err?: string, retry?: () => void) => ReactNode; denied: ReactNode; choosePin: (me: AppUser, done: () => void) => ReactNode }) {
   const [d, setD] = useState<Data>(), [err, setErr] = useState<string>(), [note, setNote] = useState<{ m: string; bad?: boolean }>()
   const seq = useRef(0), timer = useRef(0), noteTimer = useRef(0), box = useRef<HTMLDivElement>(null)
@@ -14,8 +15,8 @@ export function StoreProvider({ userId, children, fallback, denied, choosePin }:
   const refresh = useCallback(async () => {
     const n = ++seq.current
     try {
-      const all = await Promise.all(tables.map(x => api.list(x)))
-      if (n === seq.current) { setD(Object.fromEntries(tables.map((x, i) => [x, all[i]])) as Data); setErr(undefined) }
+      const all = await api.all!(tables)
+      if (n === seq.current) { setD(all); setErr(undefined) }
     } catch (e) { if (n === seq.current) setErr(errorText(e)) }
   }, [])
   const toast = useCallback((m: string, bad?: boolean) => { setNote({ m, bad }); clearTimeout(noteTimer.current); noteTimer.current = window.setTimeout(() => setNote(undefined), bad ? 6000 : 2200) }, [])
@@ -28,7 +29,7 @@ export function StoreProvider({ userId, children, fallback, denied, choosePin }:
     return () => { off(); document.removeEventListener('visibilitychange', seen); window.removeEventListener('online', soon); clearTimeout(timer.current) }
   }, [refresh])
   const act = useCallback(async (fn: () => Promise<any>, msg?: string) => {
-    try { await fn(); await refresh(); toast(msg ?? t('saved')); return true } catch (e) { toast(errorText(e), true); await refresh(); return false }   // part of it may already be saved
+    try { await fn(); await refresh(); toast(api.sync.state.pending ? t('savedPhone') : msg ?? t('saved')); return true } catch (e) { toast(errorText(e), true); await refresh(); return false }   // part of it may already be saved
   }, [refresh, toast])
   if (!d) return <>{fallback(err, refresh)}</>
   const me = d.app_users.find(u => u.user_id === userId)
