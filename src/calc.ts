@@ -46,6 +46,25 @@ export function eventFlow(d: Data, ev: Ev) {
   return { manualIn, manualOut, tax, late, donated, interest, repaid, lent, receipts, payments, net: receipts - payments }
 }
 export const cashInHand = (d: Data) => round2(d.settings[0].opening_cash + sum(d.events.filter(e => !e.legacy).map(e => eventFlow(d, e).net)))
+export type LoanStatus = 'renewed' | 'closed' | 'part' | 'interest' | 'topup' | 'new' | 'pending'
+/** Loan money of one event, person by person: owed at the start, returned, given (again), and owed at the end. */
+export function loanBook(d: Data, ev: Ev) {
+  const order = new Map(sortedEvents(d).map((e, i) => [e.id, i])), at = order.get(ev.id)!, nth = (id: number) => order.get(id) ?? -1
+  // a term is owed from the event that opened it until the event that settled it
+  const before = (l: Loan) => nth(l.event_id) < at && (!l.settled || nth(l.settled_event_id!) >= at)
+  const after = (l: Loan) => nth(l.event_id) <= at && (!l.settled || nth(l.settled_event_id!) > at)
+  const rows = d.borrowers.map(b => {
+    const own = d.loan_terms.filter(l => l.borrower_id === b.id), paid = own.filter(l => l.settled && l.settled_event_id === ev.id)
+    const start = round2(sum(own.filter(before).map(l => l.principal))), end = round2(sum(own.filter(after).map(l => l.principal)))
+    const interest = round2(sum(paid.map(l => l.interest_paid))), returned = round2(sum(paid.map(l => l.principal_repaid)))
+    const lent = round2(sum(paid.map(l => l.topup)) + sum(own.filter(l => l.event_id === ev.id && !l.parent_id).map(given)))
+    const status: LoanStatus = own.some(l => before(l) && after(l)) ? 'pending' : !start ? 'new' : returned >= start ? (lent ? 'renewed' : 'closed') : returned ? 'part' : lent ? 'topup' : 'interest'
+    return { id: b.id, name: b.name, start, interest, returned, lent, end, status }
+  }).filter(r => r.start || r.end || r.returned || r.lent)
+  const all = (k: 'start' | 'interest' | 'returned' | 'lent' | 'end') => round2(sum(rows.map(r => r[k]))), start = all('start'), returned = all('returned'), lent = all('lent'), end = all('end'), interest = all('interest')
+  // fixed: principals corrected after the event closed, where the cash that moved stayed as it was
+  return { rows, start, interest, returned, lent, end, fixed: round2(end - (start - returned + lent)), net: round2(interest + returned - lent) }
+}
 export type Line = { name: string; note?: string | null; date: string; amount: number }
 export type Group = { auto?: 'taxCollected' | 'lateTax' | 'donations' | 'interestPaid' | 'loanRepaid' | 'loanGiven'; name: string; total: number; lines: Line[] }
 /** Every rupee of an event, grouped by where it came from or went. Group totals always add up to eventFlow. */

@@ -51,3 +51,11 @@ test('correct a principal: interest follows, closed accounts keep the cash given
   await as('9000000002'); await assert.rejects(edit(next.id, 5), /Only an admin/)
   await db.exec('reset role'); await db.exec(sql('edit_loan.sql')); assert.equal((await row(1)).l, 20000)   // safe to repeat
 })
+test('return everything and take a loan again, with unpaid interest carried forward', async () => {
+  const { as, q } = await fresh(); await as('9000000001')
+  await q('select give_loan(1,1,30000,$1)', ['2026-01-01'])
+  await settle(q, 1, 8, 3600, 30000, 50000)
+  let r = await terms(q); assert.deepEqual([r[1].p, r[1].a, r[1].s], [50000, 0, false])
+  await q('select undo_loan(1)'); await settle(q, 1, 8, 3000, 30000, 20000)
+  r = await terms(q); assert.equal(r.length, 2); assert.deepEqual([r[1].p, r[1].a], [20000, 600])
+})

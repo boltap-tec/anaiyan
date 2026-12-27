@@ -70,3 +70,17 @@ test('principal corrected after its event closed: owed changes, cash does not', 
   const d = base(); d.loan_terms = [loan({ event_id: 2, principal: 30000 })]; const cash = c.cashInHand(d)
   Object.assign(d.loan_terms[0], { principal: 3000, lent: 30000 }); assert.equal(c.cashInHand(d), cash); assert.equal(c.outstanding(d), 3000)
 })
+test('loan summary: interest only, taken again (same, more, less), closed, given later the same day, pending', () => {
+  const d = base(), ev = d.events[1]; d.borrowers = [1, 2, 3, 4, 5, 6, 7, 8].map(id => ({ id, name: 'B' + id }))
+  const paid = (id, repaid, topup) => { d.loan_terms.push(loan({ id, borrower_id: id, settled: true, settled_event_id: 2, interest_paid: 3600, principal_repaid: repaid, topup })); const left = 30000 - repaid + topup; if (left) d.loan_terms.push(loan({ id: id + 100, borrower_id: id, event_id: 2, parent_id: id, principal: left })) }
+  paid(1, 0, 0); paid(2, 30000, 30000); paid(3, 30000, 50000); paid(4, 30000, 20000); paid(5, 30000, 0); paid(6, 30000, 0)
+  d.loan_terms.push(loan({ id: 206, borrower_id: 6, event_id: 2, principal: 40000 }), loan({ id: 7, borrower_id: 7 }), loan({ id: 8, borrower_id: 8, event_id: 2, principal: 10000 }))
+  const b = c.loanBook(d, ev), f = c.eventFlow(d, ev)
+  assert.deepEqual(b.rows.map(r => r.status), ['interest', 'renewed', 'renewed', 'renewed', 'closed', 'renewed', 'pending', 'new'])
+  assert.deepEqual(b.rows.map(r => r.end), [30000, 30000, 50000, 20000, 0, 40000, 30000, 10000])
+  assert.deepEqual([b.start, b.returned, b.lent, b.end, b.interest, b.fixed], [210000, 150000, 150000, 210000, 21600, 0])
+  assert.equal(b.end, c.outstanding(d)); assert.equal(b.net, 21600); assert.deepEqual([b.interest, b.returned, b.lent], [f.interest, f.repaid, f.lent])   // the same money as the cash sheet
+  ev.closed = true; d.events.push({ id: 3, event_date: '2027-05-01', closed: false, legacy: false, interest_months: 4 })
+  Object.assign(d.loan_terms.find(l => l.id === 103), { settled: true, settled_event_id: 3, interest_paid: 3000, principal_repaid: 50000 })
+  assert.deepEqual(c.loanBook(d, ev), b); assert.equal(c.loanBook(d, d.events[2]).start, 210000)   // later events leave it unchanged
+})
