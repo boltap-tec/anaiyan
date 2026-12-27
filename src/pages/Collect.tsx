@@ -6,6 +6,7 @@ import { day, inr, t } from '../i18n'
 import { useStore } from '../store'
 import type { Ev } from '../types'
 import { LateTaxSheet } from './LateTax'
+import { Summary, Tiles } from './Summary'
 import { Avatar, Bar, Chips, Confirm, Empty, Field, Form, hit, Money, SearchBox, Sheet } from '../ui'
 const owes = (old: OldDue[]) => round2(old.reduce((a, o) => a + o.due, 0))
 export function CollectPage() {
@@ -15,11 +16,15 @@ export function CollectPage() {
   const rows = taxRows(d, ev), fam = rows.filter(r => r.member.kind === 'member'), paid = fam.filter(r => r.status === 'paid').length, got = taxReceived(d, ev), can = admin && !ev.closed, old = admin && ev.closed
   const owed = ev.closed ? new Map<number, OldDue[]>() : oldTaxDue(d, ev), oldOf = (id: number) => owed.get(id) ?? [], owing = rows.filter(r => owed.has(r.member.id)), oldSum = round2(owing.reduce((a, r) => a + owes(oldOf(r.member.id)), 0))
   const list = rows.filter(r => hit(q, r.member.name, r.member.name_en, r.member.code, r.member.mobile) && (show === 'all' || (show === 'old' ? owed.has(r.member.id) : (show === 'paid') === (r.status === 'paid'))))
+  // this event's own tax, whenever it was paid; old tax received at this event is shown by itself
+  const own = round2(rows.reduce((a, r) => a + r.amount, 0)), due = round2(rows.reduce((a, r) => a + r.due, 0)), unpaid = rows.filter(r => r.due > 0).length, count = (n: number) => `${n} ${t('people')}`, lateN = new Set(d.late_tax.filter(x => x.event_id === ev.id).map(x => x.member_id)).size
   const sel = rows.find(r => r.member.id === pick)
   const quick = async (id: number, amount: number) => { if (busy) return; setBusy(id); await act(() => api.insert('tax_payments', { event_id: ev.id, member_id: id, amount, paid_on: ev.event_date })); setBusy(undefined) }
   return <>
     <section className="card slim"><div className="row"><select aria-label={t('event')} value={ev.id} onChange={e => setEv(+e.target.value)}>{events.map(e => <option key={e.id} value={e.id}>{e.title} · {t(e.closed ? 'closed' : 'open')}</option>)}</select><strong className="big">{inr(got.total)}</strong></div>
       <Bar part={paid} whole={fam.length} /><small>{paid} / {fam.length} {t('paid')}{got.late > 0 && ` · ${t('lateTax')}: ${inr(got.late)}`}{oldSum > 0 && ` · ${t('oldTaxPending')}: ${inr(oldSum)}`}</small></section>
+    <Summary id="tax"><Tiles list={[[t('taxTotal'), inr(round2(own + due)), undefined, count(fam.length)], [t('taxCollected'), inr(own), 'in', count(rows.filter(r => r.amount > 0).length)], [t('pendingTax'), inr(due), 'due', count(unpaid)],
+      got.late > 0 && [t('lateTax'), inr(got.late), 'in', count(lateN)], oldSum > 0 && [t('oldTaxPending'), inr(oldSum), 'due', count(owing.length)], got.late > 0 && [t('taxReceived'), inr(got.total), 'main']]} /></Summary>
     <SearchBox value={q} onChange={setQ} />
     <Chips value={show} onChange={setShow} options={[['all', t('all')], ['pending', `${t('pending')} (${fam.length - paid})`], ['paid', `${t('paid')} (${paid})`], ...(owing.length || show === 'old' ? [['old', `${t('oldTax')} (${owing.length})`] as ['old', string]] : [])]} />
     <ul className="list">{list.map(r => { const due = oldOf(r.member.id), collect = can && due.length > 0; return <li key={r.member.id}>

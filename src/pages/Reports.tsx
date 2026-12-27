@@ -1,19 +1,19 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronDown, Download, Printer, ReceiptText, Share2 } from 'lucide-react'
-import { activeLoans, cashInHand, dueMonths, eventBook, eventFlow, interestFor, loanBook, openEvent, outstanding, pendingInterest, pendingTaxByEvent, round2, sortedEvents, taxRows, type Group, type LoanStatus } from '../calc'
+import { activeLoans, cashInHand, dueMonths, eventBook, eventFlow, interestFor, loanBook, openEvent, outstanding, pendingInterest, pendingTaxByEvent, round2, sortedEvents, taxRows, type Group } from '../calc'
 import { day, inr, t, type Key } from '../i18n'
 import { useStore } from '../store'
 import type { Ev } from '../types'
 import { drawSummary, type Summary } from '../card'
 import { LateTaxSheet } from './LateTax'
 import { PictureSheet } from './Share'
+import { Counts, loanLines, statusKey } from './Summary'
 import { Bar, Chips, Empty, PhotoSheet } from '../ui'
 type Cell = string | number
 type Kind = 'summary' | 'events' | 'donations' | 'tax' | 'taxAll' | 'loans' | 'phones'
 const titles: Record<Kind, Key> = { summary: 'summary', events: 'eventWise', donations: 'donations', tax: 'pendingTax', taxAll: 'pendingTaxAll', loans: 'loanList', phones: 'phoneList' }
 const inApp = navigator.userAgent.includes('AnaiyanApp')   // Android's web view cannot print or save files
-const statusKey: Record<LoanStatus, Key> = { renewed: 'stRenewed', closed: 'stClosed', part: 'stPart', interest: 'stInterest', topup: 'stTopup', new: 'stNew', pending: 'stPending' }
 const label = (g: Group) => g.auto ? t(g.auto) : g.name
 export function ReportsPage() {
   const { d, admin } = useStore(), events = sortedEvents(d).reverse(), [id, setId] = useState((openEvent(d) ?? events[0])?.id), [kind, setKind] = useState<Kind>('summary'), [open, setOpen] = useState<string[]>([]), [late, setLate] = useState<{ ev: Ev; id: number }>(), [send, setSend] = useState(false)
@@ -71,12 +71,11 @@ function Side({ title, id, groups, sum, opening, open, flip }: { title: 'receipt
       {on && <ul>{g.lines.map((l, i) => <li key={i}><span>{l.name || label(g)}<small className="line">{[l.note, day(l.date)].filter(Boolean).join(' · ')}</small></span>{l.bill && <button className="icon noprint" title={t('viewBill')} aria-label={`${t('viewBill')} ${l.name || label(g)}`} onClick={() => setBill({ path: l.bill!, title: `${label(g)} · ${inr(l.amount)}` })}><ReceiptText size={18} /></button>}<span className="num">{inr(l.amount)}</span></li>)}</ul>}</div> })}</div>
     <div className="sum"><b>{t('total')}</b><b className={id}>{inr(round2(sum + (opening ?? 0)))}</b></div></section>
 }
-const loanLines = (b: ReturnType<typeof loanBook>, cur: boolean): [Key, number][] => [['loanStart', b.start], ['loanRepaid', b.returned], ['loanGiven', b.lent], ...(b.fixed ? [['loanFix', b.fixed] as [Key, number]] : []), [cur ? 'loanNow' : 'loanEnd', b.end], ['interestPaid', b.interest], ['loanNet', b.net]]
 /** Loans collected and given at this event: totals, how many took which choice, and each person. */
 function LoanSummary({ book: b, cur, on, flip }: { book: ReturnType<typeof loanBook>; cur: boolean; on: boolean; flip: () => void }) {
-  const counts = (Object.keys(statusKey) as LoanStatus[]).map(s => [s, b.rows.filter(r => r.status === s).length] as const).filter(x => x[1]), n = (v: number) => v ? inr(v) : '–'
+  const n = (v: number) => v ? inr(v) : '–'
   return <section className="side loansum"><h2>{t('loanSummary')}</h2><dl className="result">{loanLines(b, cur).map(([k, v]) => <div key={k} className={`${k}${k === 'loanNow' || k === 'loanEnd' || k === 'loanNet' ? ' main' : ''}`}><dt>{t(k)}</dt><dd>{inr(v)}</dd></div>)}</dl>
-    <p className="counts">{counts.map(([s, c]) => <span key={s} className={'st ' + s}>{t(statusKey[s])}: {c}</span>)}</p>
+    <Counts book={b} />
     <button className="noprint wide" aria-expanded={on} onClick={flip}>{t(on ? 'hideDetails' : 'showDetails')}</button>
     {on && <div className="scroll"><table><thead><tr>{([ 'name', 'loanStart', 'interest', 'repaid', 'loanGiven', cur ? 'loanNow' : 'loanEnd'] as Key[]).map((k, i) => <th key={k} className={i ? 'right' : ''}>{t(k)}</th>)}</tr></thead>
       <tbody>{b.rows.map(r => <tr key={r.id}><td>{r.name}<span className={'st ' + r.status}>{t(statusKey[r.status])}</span></td>{[r.start, r.interest, r.returned, r.lent, r.end].map((v, i) => <td key={i} className="num right">{n(v)}</td>)}</tr>)}</tbody>

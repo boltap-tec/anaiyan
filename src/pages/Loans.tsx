@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Check, MessageCircle, Pencil, Plus, Send } from 'lucide-react'
 import { api } from '../api'
-import { activeLoans, dueMonths, interestFor, openEvent, outstanding, pendingInterest, round2 } from '../calc'
+import { activeLoans, dueMonths, interestFor, loanBook, openEvent, outstanding, pendingInterest, round2 } from '../calc'
 import { day, inr, t } from '../i18n'
 import { useStore } from '../store'
 import type { Borrower, Data, Ev, Loan } from '../types'
 import { ShareIcon, ShareSheet, type SendKind } from './Share'
+import { Counts, loanTiles, Summary, Tiles } from './Summary'
 import { Avatar, Chips, Confirm, Empty, Field, Form, hit, Money, SearchBox, Sheet } from '../ui'
 type Mode = 'interest' | 'part' | 'renew' | 'full'
 let usual: Mode = 'interest'   // at a big event everyone returns and takes again, so the last choice is offered first
@@ -24,11 +25,13 @@ export function LoansPage() {
   const { d, admin } = useStore(), ev = openEvent(d), [q, setQ] = useState(''), [show, setShow] = useState<'all' | 'pending' | 'done'>('all'), [pay, setPay] = useState<Loan>(), [who, setWho] = useState<number>(), [send, setSend] = useState<Borrower>(), [add, setAdd] = useState(false), [again, setAgain] = useState<Loan>(), [fix, setFix] = useState<Loan>()
   const person = (l: Loan) => d.borrowers.find(b => b.id === l.borrower_id)!, rate = d.settings[0].monthly_rate
   const pend = ev ? pendingInterest(d, ev) : undefined, done = ev ? d.loan_terms.filter(l => l.settled_event_id === ev.id) : []
+  const book = ev && loanBook(d, ev)
   // returned in full at this event and nothing given back yet
   const canGive = (l: Loan) => admin && ev && l.settled && l.settled_event_id === ev.id && l.principal_repaid === l.principal && !l.topup && !d.loan_terms.some(x => x.borrower_id === l.borrower_id && x.event_id === ev.id && !x.parent_id)
   const list = (show === 'done' ? done : show === 'pending' ? pend?.loans ?? [] : activeLoans(d)).filter(l => hit(q, person(l).name, person(l).mobile))
   return <>
-    <section className="card slim stats"><div><small>{t('onLoan')}</small><b>{inr(outstanding(d))}</b></div><div><small>{t('interestPending')}</small><b>{inr(pend?.amount ?? 0)}</b></div></section>
+    {!book?.rows.length && <section className="card slim stats"><div><small>{t('onLoan')}</small><b>{inr(outstanding(d))}</b></div><div><small>{t('interestPending')}</small><b>{inr(pend?.amount ?? 0)}</b></div></section>}
+    {book && book.rows.length > 0 && <Summary id="loans" title={`${t('loanSummary')} · ${ev!.title}`}><Tiles list={[...loanTiles(book, true), [t('interestPending'), inr(round2(pend!.amount)), 'due', `${pend!.loans.length} ${t('loans')}`]]} /><Counts book={book} /></Summary>}
     {admin && ev && <button className="primary wide" onClick={() => setAdd(true)}><Plus />{t('newLoan')}</button>}{!ev && <p className="note">{t('noEventHelp')}</p>}
     <SearchBox value={q} onChange={setQ} />
     <Chips value={show} onChange={setShow} options={[['all', `${t('all')} (${activeLoans(d).length})`], ['pending', `${t('pending')} (${pend?.loans.length ?? 0})`], ['done', `${t('thisEvent')} (${done.length})`]]} />

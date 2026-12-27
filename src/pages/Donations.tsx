@@ -5,6 +5,7 @@ import { openEvent, sortedEvents } from '../calc'
 import { day, inr, t } from '../i18n'
 import { useStore } from '../store'
 import type { Donation, Ev } from '../types'
+import { Summary, Tiles } from './Summary'
 import { Confirm, Empty, Field, Form, hit, Money, SearchBox, Sheet } from '../ui'
 export function DonationsPage() {
   const { d, admin } = useStore(), events = sortedEvents(d).reverse(), [id, setId] = useState((openEvent(d) ?? events[0])?.id), [q, setQ] = useState(''), [edit, setEdit] = useState<Donation | 'new'>()
@@ -13,6 +14,7 @@ export function DonationsPage() {
   const rows = all.filter(x => hit(q, x.donor, x.mobile, x.remarks)).sort((a, b) => b.donated_on.localeCompare(a.donated_on) || b.id - a.id)
   return <>
     <section className="card slim"><div className="row"><select aria-label={t('event')} value={ev.id} onChange={e => setId(+e.target.value)}>{events.map(e => <option key={e.id} value={e.id}>{e.title} · {t(e.legacy ? 'history' : e.closed ? 'closed' : 'open')}</option>)}</select><strong className="big">{inr(sum(all))}</strong></div><small>{all.length} {t('donations')}</small></section>
+    {all.length > 0 && <Summary id="donations"><Tiles list={[[t('total'), inr(sum(all)), 'main', `${all.length} ${t('people')}`], [t('fromMembers'), inr(sum(all.filter(x => x.member_id))), 'in', `${all.filter(x => x.member_id).length} ${t('people')}`], [t('fromOthers'), inr(sum(all.filter(x => !x.member_id))), 'in', `${all.filter(x => !x.member_id).length} ${t('people')}`]]} /></Summary>}
     {can ? <button className="primary wide" onClick={() => setEdit('new')}><Plus />{t('addDonation')}</button> : admin && <p className="note">{t('donationClosed')}</p>}
     {all.length > 0 && <SearchBox value={q} onChange={setQ} />}
     {rows.length ? <section className="card scroll"><table><thead><tr><th>{t('donor')}</th><th>{t('date')}</th><th className="right">{t('amount')}</th></tr></thead>
