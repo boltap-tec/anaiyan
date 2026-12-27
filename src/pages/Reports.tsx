@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronDown, Download, Printer, Share2 } from 'lucide-react'
+import { ChevronDown, Download, Printer, ReceiptText, Share2 } from 'lucide-react'
 import { activeLoans, cashInHand, dueMonths, eventBook, eventFlow, interestFor, loanBook, openEvent, outstanding, pendingInterest, pendingTaxByEvent, round2, sortedEvents, taxRows, type Group, type LoanStatus } from '../calc'
 import { day, inr, t, type Key } from '../i18n'
 import { useStore } from '../store'
@@ -8,7 +8,7 @@ import type { Ev } from '../types'
 import { drawSummary, type Summary } from '../card'
 import { LateTaxSheet } from './LateTax'
 import { PictureSheet } from './Share'
-import { Bar, Chips, Empty } from '../ui'
+import { Bar, Chips, Empty, PhotoSheet } from '../ui'
 type Cell = string | number
 type Kind = 'summary' | 'events' | 'donations' | 'tax' | 'taxAll' | 'loans' | 'phones'
 const titles: Record<Kind, Key> = { summary: 'summary', events: 'eventWise', donations: 'donations', tax: 'pendingTax', taxAll: 'pendingTaxAll', loans: 'loanList', phones: 'phoneList' }
@@ -65,9 +65,10 @@ export function ReportsPage() {
 }
 /** One side of the sheet. Cash at start belongs to the money-in side, so its total is everything there was to spend. */
 function Side({ title, id, groups, sum, opening, open, flip }: { title: 'receipt' | 'payment'; id: 'in' | 'out'; groups: Group[]; sum: number; opening?: number; open: string[]; flip: (k: string) => void }) {
-  return <section className={'col ' + id}><h2>{t(title)}</h2><div className="items">{opening != null && <div className="first"><b>{t('openingBalance')}</b><b>{inr(opening)}</b></div>}{!groups.length && opening == null && <Empty />}
+  const [bill, setBill] = useState<{ path: string; title: string }>()
+  return <section className={'col ' + id}>{bill && <PhotoSheet {...bill} onClose={() => setBill(undefined)} />}<h2>{t(title)}</h2><div className="items">{opening != null && <div className="first"><b>{t('openingBalance')}</b><b>{inr(opening)}</b></div>}{!groups.length && opening == null && <Empty />}
     {groups.map(g => { const k = id + g.name, on = open.includes(k); return <div key={k} className="group"><button className="ghead" aria-expanded={on} onClick={() => flip(k)}><span><b>{label(g)}</b><small> {g.lines.length} · {Math.round(g.total / sum * 100)}%</small></span><b>{inr(g.total)}</b><ChevronDown size={16} className="noprint" /></button><Bar part={g.total} whole={sum} />
-      {on && <ul>{g.lines.map((l, i) => <li key={i}><span>{l.name || label(g)}<small className="line">{[l.note, day(l.date)].filter(Boolean).join(' · ')}</small></span><span className="num">{inr(l.amount)}</span></li>)}</ul>}</div> })}</div>
+      {on && <ul>{g.lines.map((l, i) => <li key={i}><span>{l.name || label(g)}<small className="line">{[l.note, day(l.date)].filter(Boolean).join(' · ')}</small></span>{l.bill && <button className="icon noprint" title={t('viewBill')} aria-label={`${t('viewBill')} ${l.name || label(g)}`} onClick={() => setBill({ path: l.bill!, title: `${label(g)} · ${inr(l.amount)}` })}><ReceiptText size={18} /></button>}<span className="num">{inr(l.amount)}</span></li>)}</ul>}</div> })}</div>
     <div className="sum"><b>{t('total')}</b><b className={id}>{inr(round2(sum + (opening ?? 0)))}</b></div></section>
 }
 const loanLines = (b: ReturnType<typeof loanBook>, cur: boolean): [Key, number][] => [['loanStart', b.start], ['loanRepaid', b.returned], ['loanGiven', b.lent], ...(b.fixed ? [['loanFix', b.fixed] as [Key, number]] : []), [cur ? 'loanNow' : 'loanEnd', b.end], ['interestPaid', b.interest], ['loanNet', b.net]]

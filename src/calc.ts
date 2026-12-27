@@ -65,13 +65,13 @@ export function loanBook(d: Data, ev: Ev) {
   // fixed: principals corrected after the event closed, where the cash that moved stayed as it was
   return { rows, start, interest, returned, lent, end, fixed: round2(end - (start - returned + lent)), net: round2(interest + returned - lent) }
 }
-export type Line = { name: string; note?: string | null; date: string; amount: number }
+export type Line = { name: string; note?: string | null; date: string; amount: number; bill?: string }
 export type Group = { auto?: 'taxCollected' | 'lateTax' | 'donations' | 'interestPaid' | 'loanRepaid' | 'loanGiven'; name: string; total: number; lines: Line[] }
 /** Every rupee of an event, grouped by where it came from or went. Group totals always add up to eventFlow. */
 export function eventBook(d: Data, ev: Ev) {
   const f = eventFlow(d, ev), who = (l: Loan) => d.borrowers.find(b => b.id === l.borrower_id)?.name ?? ''
   const group = (name: string, lines: Line[], auto?: Group['auto']): Group => { const r = lines.filter(l => l.amount).sort((a, b) => a.date.localeCompare(b.date)); return { auto, name, lines: r, total: round2(sum(r.map(l => l.amount))) } }
-  const typed = (side: 'receipt' | 'payment') => { const rows = d.cash_entries.filter(c => c.event_id === ev.id && c[side]); return [...new Set(rows.map(c => c.category))].map(k => group(k, rows.filter(c => c.category === k).map(c => ({ name: c.remarks ?? '', date: c.entry_date, amount: c[side] })))) }
+  const typed = (side: 'receipt' | 'payment') => { const rows = d.cash_entries.filter(c => c.event_id === ev.id && c[side]); return [...new Set(rows.map(c => c.category))].map(k => group(k, rows.filter(c => c.category === k).map(c => ({ name: c.remarks ?? '', date: c.entry_date, amount: c[side], ...(c.attachment_path ? { bill: c.attachment_path } : {}) })))) }
   const tidy = (gs: Group[]) => gs.filter(g => g.lines.length).sort((a, b) => b.total - a.total)
   const auto = !ev.legacy, paid = auto ? d.loan_terms.filter(l => l.settled_event_id === ev.id) : [], on = (l: Loan) => l.paid_on ?? ev.event_date
   const income = tidy([...(auto ? [

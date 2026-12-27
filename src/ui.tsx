@@ -46,6 +46,13 @@ export function useUrl(path: string | null) {
   useEffect(() => { let on = true; setUrl(undefined); if (path) fileUrl(path).then(u => { if (on) setUrl(u) }).catch(() => {}); return () => { on = false } }, [path])
   return url
 }
+/** One stored photo in full size. A photo that cannot be opened says so instead of leaving an empty space. */
+export function PhotoSheet({ title, path, onClose }: { title: string; path: string; onClose: () => void }) {
+  const [url, setUrl] = useState<string>(), [bad, setBad] = useState(false), [n, setN] = useState(0)
+  useEffect(() => { let on = true; setBad(false); setUrl(undefined); fileUrl(path).then(u => { if (on) setUrl(u) }).catch(() => { if (on) setBad(true) }); return () => { on = false } }, [path, n])
+  return <Sheet title={title} onClose={onClose}>{bad ? <><p className="note">{t('photoFail')}</p><button type="button" onClick={() => { links.delete(path); setN(n + 1) }}>{t('retry')}</button></>
+    : url ? <a href={url} target="_blank" rel="noreferrer"><img className="bill" src={url} alt={title} onError={() => setBad(true)} /></a> : <p>…</p>}</Sheet>
+}
 export function Avatar({ name, path }: { name: string; path?: string | null }) {
   const url = useUrl(path ?? null), plain = name.replace(/^[A-Za-z]\s*\.\s*/, '')
   const first = [...new Intl.Segmenter('ta', { granularity: 'grapheme' }).segment(plain)][0]?.segment ?? '?'
@@ -58,17 +65,18 @@ async function shrink(file: File, max: number): Promise<Blob> {
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('Could not read this photo')), 'image/jpeg', .82))
 }
 /** Camera and gallery buttons. Computers have no capture camera, so both open the file picker there. */
-function PhotoButtons({ onPick, max = 1600, front }: { onPick: (b: Blob) => Promise<any>; max?: number; front?: boolean }) {
+function PhotoButtons({ onPick, max = 1600, front, done }: { onPick: (b: Blob) => Promise<any>; max?: number; front?: boolean; done?: string }) {
   const { act } = useStore(), [busy, setBusy] = useState(false)
   const pick = (label: string, icon: ReactNode, capture?: 'user' | 'environment') => <label className={'btn' + (busy ? ' busy' : '')}>{icon}{busy ? '…' : label}<input type="file" accept="image/*" capture={capture} disabled={busy} onChange={async e => {
     const f = e.target.files?.[0]; if (!f) return
-    setBusy(true); await act(async () => onPick(await shrink(f, max))); setBusy(false)
+    setBusy(true); await act(async () => onPick(await shrink(f, max)), done); setBusy(false)
   }} onClick={e => { e.currentTarget.value = '' }} /></label>
   return <div className="pick">{pick(t('takePhoto'), <Camera size={20} />, front ? 'user' : 'environment')}{pick(t('fromGallery'), <Images size={20} />)}</div>
 }
-export function PhotoInput({ label, path, onPath, max }: { label: string; path: string | null; onPath: (p: string) => void; max?: number }) {
-  const url = useUrl(path)
-  return <div className="field"><span>{label}</span>{url && <img className="shot" src={url} alt={label} />}<PhotoButtons max={max} onPick={async b => onPath(await api.upload(b))} /></div>
+/** `saves` means onPath stores the photo at once; otherwise the form around it still has to be saved, and the message says so. */
+export function PhotoInput({ label, path, onPath, max, saves }: { label: string; path: string | null; onPath: (p: string) => void | Promise<any>; max?: number; saves?: boolean }) {
+  const url = useUrl(path), [big, setBig] = useState(false)
+  return <div className="field"><span>{label}</span>{path && <button type="button" className="shotbtn" onClick={() => setBig(true)}>{url && <img className="shot" src={url} alt={label} />}<small>{t('tapLarge')}</small></button>}{big && path && <PhotoSheet title={label} path={path} onClose={() => setBig(false)} />}<PhotoButtons max={max} done={saves ? undefined : t('photoAdded')} onPick={async b => onPath(await api.upload(b))} /></div>
 }
 export const FACE = 640   // longest side of a member photo: sharp in the app, light on mobile data
 export const isMe = (me: AppUser, m: Member) => cleanMobile(m.mobile ?? '') === me.mobile
