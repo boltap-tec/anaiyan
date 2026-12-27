@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronDown, Download, Printer, ReceiptText, Share2 } from 'lucide-react'
+import { ChevronDown, Download, FileText, Printer, ReceiptText, Share2 } from 'lucide-react'
 import { activeLoans, cashInHand, dueMonths, eventBook, eventFlow, interestFor, loanBook, openEvent, outstanding, pendingInterest, pendingTaxByEvent, round2, sortedEvents, taxRows, type Group } from '../calc'
 import { day, inr, t, type Key } from '../i18n'
 import { useStore } from '../store'
 import type { Ev } from '../types'
 import { drawSummary, type Summary } from '../card'
 import { LateTaxSheet } from './LateTax'
-import { PictureSheet } from './Share'
+import { PdfSheet, PictureSheet } from './Share'
 import { Counts, loanLines, statusKey } from './Summary'
 import { Bar, Chips, Empty, PhotoSheet } from '../ui'
 type Cell = string | number
@@ -16,7 +16,7 @@ const titles: Record<Kind, Key> = { summary: 'summary', events: 'eventWise', don
 const inApp = navigator.userAgent.includes('AnaiyanApp')   // Android's web view cannot print or save files
 const label = (g: Group) => g.auto ? t(g.auto) : g.name
 export function ReportsPage() {
-  const { d, admin } = useStore(), events = sortedEvents(d).reverse(), [id, setId] = useState((openEvent(d) ?? events[0])?.id), [kind, setKind] = useState<Kind>('summary'), [open, setOpen] = useState<string[]>([]), [late, setLate] = useState<{ ev: Ev; id: number }>(), [send, setSend] = useState(false)
+  const { d, admin } = useStore(), events = sortedEvents(d).reverse(), [id, setId] = useState((openEvent(d) ?? events[0])?.id), [kind, setKind] = useState<Kind>('summary'), [open, setOpen] = useState<string[]>([]), [late, setLate] = useState<{ ev: Ev; id: number }>(), [send, setSend] = useState(false), [pdf, setPdf] = useState(false), sheetRef = useRef<HTMLElement>(null)
   const ev = d.events.find(e => e.id === id); if (!ev) return <Empty text={t('noEvent')} />
   const book = eventBook(d, ev), lb = ev.legacy ? undefined : loanBook(d, ev), cur = !ev.closed, owed = pendingTaxByEvent(d), keys = [...book.income.map(g => 'in' + g.name), ...book.expense.map(g => 'out' + g.name), ...(lb?.rows.length ? ['loans'] : [])]
   const sum = (n: number[]) => round2(n.reduce((a, b) => a + b, 0)), cell = (v: Cell) => typeof v === 'number' ? inr(v) : v
@@ -42,12 +42,13 @@ export function ReportsPage() {
   const side = (title: Key, gs: Group[], sum: number, start?: number) => ({ title: t(title), rows: [...(start != null ? [{ label: t('openingBalance'), value: inr(start) }] : []), ...gs.map(g => ({ label: label(g), value: inr(g.total), part: g.total / sum }))], total: inr(round2(sum + (start ?? 0))) })
   const sheet = (): Summary => ({ fund: d.settings[0].fund_name, title: `${ev.title} · ${day(ev.event_date)}`, totalLabel: t('total'), income: side('receipt', book.income, book.receipts, book.opening), expense: side('payment', book.expense, book.payments), netLabel: t(netLabel), working, net: inr(left) })
   const csv = () => { const esc = (v: Cell) => typeof v === 'number' ? v : `"${(/^[=+\-@]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + [head, ...rows, ...(total ? [total] : [])].map(r => r.map(esc).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = `${name}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) }
-  const paper = () => { if (kind === 'summary') flushSync(() => setOpen(keys)); print() }   // closed sections would be missing on paper
+  const showAll = () => { if (kind === 'summary') flushSync(() => setOpen(keys)) }
+  const paper = () => { showAll(); print() }   // closed sections would be missing on paper
   const allOpen = keys.every(k => open.includes(k)), flip = (k: string) => setOpen(o => o.includes(k) ? o.filter(x => x !== k) : [...o, k])
   return <><div className="noprint">{byEvent && <section className="card slim"><select aria-label={t('event')} value={ev.id} onChange={e => setId(+e.target.value)}>{events.map(e => <option key={e.id} value={e.id}>{e.title}</option>)}</select></section>}
     <Chips value={kind} onChange={setKind} options={(Object.keys(titles) as Kind[]).map(k => [k, t(titles[k])])} />
-    <div className="btns">{kind === 'summary' ? <button onClick={() => setSend(true)}><Share2 size={18} />{t('share')}</button> : <a className="btn" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(text)}`}><Share2 size={18} />{t('share')}</a>}{!inApp && <><button onClick={paper}><Printer size={18} />{t('print')}</button><button onClick={csv}><Download size={18} />{t('download')}</button></>}</div></div>
-    <section className="card report"><header className="rephead"><img src="/icon.svg" alt="" /><div><h2>{d.settings[0].fund_name}</h2><p>{byEvent && `${ev.title} · ${day(ev.event_date)} · `}{t(titles[kind])}</p></div></header>
+    <div className="btns">{kind === 'summary' ? <button onClick={() => setSend(true)}><Share2 size={18} />{t('share')}</button> : <a className="btn" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(text)}`}><Share2 size={18} />{t('share')}</a>}<button onClick={() => { showAll(); setPdf(true) }}><FileText size={18} />{t('sharePdf')}</button>{!inApp && <><button onClick={paper}><Printer size={18} />{t('print')}</button><button onClick={csv}><Download size={18} />{t('download')}</button></>}</div></div>
+    <section className="card report" ref={sheetRef}><header className="rephead"><img src="/icon.svg" alt="" /><div><h2>{d.settings[0].fund_name}</h2><p>{byEvent && `${ev.title} · ${day(ev.event_date)} · `}{t(titles[kind])}</p></div></header>
       {kind === 'summary' ? <>
         {ev.legacy && <p className="note">{t('oldNote')}</p>}
         <div className="ledger"><Side title="receipt" id="in" groups={book.income} sum={book.receipts} opening={book.opening} open={open} flip={flip} /><Side title="payment" id="out" groups={book.expense} sum={book.payments} open={open} flip={flip} />
@@ -60,6 +61,7 @@ export function ReportsPage() {
         {owed.map(g => <section key={g.ev.id} className="side"><div className="row"><h2>{g.ev.title} <small>{day(g.ev.event_date)}</small></h2><b>{inr(g.total)}</b></div>
           <div className="scroll"><table><thead><tr><th>{t('name')}</th><th className="right">{t('pending')}</th>{admin && g.ev.closed && <th className="noprint" />}</tr></thead><tbody>{g.rows.map(x => <tr key={x.member.id}><td>{x.member.name}<small className="line">{x.member.code} · {x.member.mobile ?? t('noMobile')}</small></td><td className="num right">{inr(x.due)}</td>{admin && g.ev.closed && <td className="noprint right"><button className="primary small" aria-label={`${t('collectOld')} ${x.member.name} ${g.ev.title}`} onClick={() => setLate({ ev: g.ev, id: x.member.id })}>{t('collectOld')}</button></td>}</tr>)}</tbody></table></div></section>)}</>
       : <div className="scroll"><table><thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className={typeof v === 'number' ? 'num' : ''}>{v === 0 || v === '' ? '–' : cell(v)}</td>)}</tr>)}</tbody>{total && <tfoot><tr>{total.map((v, j) => <td key={j} className={typeof v === 'number' ? 'num' : ''}>{cell(v)}</td>)}</tr></tfoot>}</table></div>}</section>
+    {pdf && <PdfSheet file={name} name={byEvent ? `${ev.title} ${t(titles[kind])}` : t(titles[kind])} report={() => sheetRef.current} onClose={() => setPdf(false)} />}
     {send && <PictureSheet title={`${t('summary')} · ${ev.title}`} text={text} id={JSON.stringify(sheet())} draw={() => drawSummary(sheet())} onClose={() => setSend(false)} />}
     {late && <LateTaxSheet key={`${late.ev.id}-${late.id}`} ev={late.ev} memberId={late.id} onClose={() => setLate(undefined)} />}</>
 }

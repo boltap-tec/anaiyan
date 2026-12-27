@@ -60,7 +60,10 @@ public class MainActivity extends Activity {
     s.setAllowFileAccess(false);
     s.setAllowContentAccess(false);
     s.setUserAgentString(s.getUserAgentString() + " AnaiyanApp/1");
-    web.addJavascriptInterface(new Object() { @JavascriptInterface public void send(String jpg, String text, String phone) { share(jpg, text, phone); } }, "AnaiyanShare");
+    web.addJavascriptInterface(new Object() {
+      @JavascriptInterface public void send(String jpg, String text, String phone) { share(jpg, text, phone); }
+      @JavascriptInterface public void pdf(String data, String name) { sharePdf(data, name); }
+    }, "AnaiyanShare");
     Uri site = Uri.parse(BuildConfig.SITE_URL);
     web.setWebViewClient(new WebViewClient() {
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -101,7 +104,7 @@ public class MainActivity extends Activity {
   /** Sends a picture made by the website to WhatsApp: straight to one number, or to WhatsApp's own list of people and groups. */
   private void share(String jpg, String text, String phone) {
     Uri uri;
-    try { uri = PhotoProvider.save(this, Base64.decode(jpg, Base64.DEFAULT)); }
+    try { uri = PhotoProvider.save(this, Base64.decode(jpg, Base64.DEFAULT), "photo.jpg"); }
     catch (IOException | IllegalArgumentException e) { runOnUiThread(() -> Toast.makeText(this, R.string.share_failed, Toast.LENGTH_LONG).show()); return; }
     Intent i = new Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     i.setClipData(ClipData.newRawUri(null, uri));
@@ -113,6 +116,15 @@ public class MainActivity extends Activity {
       }
       startActivity(Intent.createChooser(i, null));
     });
+  }
+  /** Hands a report to whichever app the person picks: WhatsApp, mail, Drive or a printer. */
+  private void sharePdf(String data, String name) {
+    Uri uri;
+    try { uri = PhotoProvider.save(this, Base64.decode(data, Base64.DEFAULT), name); }
+    catch (IOException | IllegalArgumentException e) { runOnUiThread(() -> Toast.makeText(this, R.string.share_failed, Toast.LENGTH_LONG).show()); return; }
+    Intent i = new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    i.setClipData(ClipData.newRawUri(null, uri));
+    runOnUiThread(() -> startActivity(Intent.createChooser(i, null)));
   }
   private void back() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
   @SuppressWarnings("deprecation") @Override public void onBackPressed() { back(); }
