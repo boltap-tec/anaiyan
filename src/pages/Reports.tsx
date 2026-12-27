@@ -47,7 +47,7 @@ export function ReportsPage() {
   return <><div className="noprint">{byEvent && <section className="card slim"><select aria-label={t('event')} value={ev.id} onChange={e => setId(+e.target.value)}>{events.map(e => <option key={e.id} value={e.id}>{e.title}</option>)}</select></section>}
     <Chips value={kind} onChange={setKind} options={(Object.keys(titles) as Kind[]).map(k => [k, t(titles[k])])} />
     <div className="btns">{kind === 'summary' ? <button onClick={() => setSend(true)}><Share2 size={18} />{t('share')}</button> : <a className="btn" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(text)}`}><Share2 size={18} />{t('share')}</a>}{!inApp && <><button onClick={paper}><Printer size={18} />{t('print')}</button><button onClick={csv}><Download size={18} />{t('download')}</button></>}</div></div>
-    <section className="card report"><h2>{d.settings[0].fund_name}</h2><p>{byEvent && `${ev.title} · ${day(ev.event_date)} · `}{t(titles[kind])}</p>
+    <section className="card report"><header className="rephead"><img src="/icon.svg" alt="" /><div><h2>{d.settings[0].fund_name}</h2><p>{byEvent && `${ev.title} · ${day(ev.event_date)} · `}{t(titles[kind])}</p></div></header>
       {kind === 'summary' ? <>
         {ev.legacy && <p className="note">{t('oldNote')}</p>}
         <div className="ledger"><Side title="receipt" id="in" groups={book.income} sum={book.receipts} opening={book.opening} open={open} flip={flip} /><Side title="payment" id="out" groups={book.expense} sum={book.payments} open={open} flip={flip} />
@@ -75,15 +75,15 @@ const loanLines = (b: ReturnType<typeof loanBook>, cur: boolean): [Key, number][
 /** Loans collected and given at this event: totals, how many took which choice, and each person. */
 function LoanSummary({ book: b, cur, on, flip }: { book: ReturnType<typeof loanBook>; cur: boolean; on: boolean; flip: () => void }) {
   const counts = (Object.keys(statusKey) as LoanStatus[]).map(s => [s, b.rows.filter(r => r.status === s).length] as const).filter(x => x[1]), n = (v: number) => v ? inr(v) : '–'
-  return <section className="side"><h2>{t('loanSummary')}</h2><dl className="result">{loanLines(b, cur).map(([k, v]) => <div key={k} className={k === 'loanNow' || k === 'loanEnd' || k === 'loanNet' ? 'main' : ''}><dt>{t(k)}</dt><dd>{inr(v)}</dd></div>)}</dl>
-    <p>{counts.map(([s, c]) => `${t(statusKey[s])}: ${c}`).join(' · ')}</p>
+  return <section className="side loansum"><h2>{t('loanSummary')}</h2><dl className="result">{loanLines(b, cur).map(([k, v]) => <div key={k} className={`${k}${k === 'loanNow' || k === 'loanEnd' || k === 'loanNet' ? ' main' : ''}`}><dt>{t(k)}</dt><dd>{inr(v)}</dd></div>)}</dl>
+    <p className="counts">{counts.map(([s, c]) => <span key={s} className={'st ' + s}>{t(statusKey[s])}: {c}</span>)}</p>
     <button className="noprint wide" aria-expanded={on} onClick={flip}>{t(on ? 'hideDetails' : 'showDetails')}</button>
     {on && <div className="scroll"><table><thead><tr>{([ 'name', 'loanStart', 'interest', 'repaid', 'loanGiven', cur ? 'loanNow' : 'loanEnd'] as Key[]).map((k, i) => <th key={k} className={i ? 'right' : ''}>{t(k)}</th>)}</tr></thead>
-      <tbody>{b.rows.map(r => <tr key={r.id}><td>{r.name}<small className="line">{t(statusKey[r.status])}</small></td>{[r.start, r.interest, r.returned, r.lent, r.end].map((v, i) => <td key={i} className="num right">{n(v)}</td>)}</tr>)}</tbody>
+      <tbody>{b.rows.map(r => <tr key={r.id}><td>{r.name}<span className={'st ' + r.status}>{t(statusKey[r.status])}</span></td>{[r.start, r.interest, r.returned, r.lent, r.end].map((v, i) => <td key={i} className="num right">{n(v)}</td>)}</tr>)}</tbody>
       <tfoot><tr><td>{t('total')}</td>{[b.start, b.interest, b.returned, b.lent, b.end].map((v, i) => <td key={i} className="num right">{n(v)}</td>)}</tr></tfoot></table></div>}</section>
 }
 function Extra({ ev }: { ev: Ev }) {
   const { d } = useStore(), due = taxRows(d, ev).filter(r => r.due > 0), int = ev.closed ? undefined : pendingInterest(d, ev), f = eventFlow(d, ev), cash = cashInHand(d), lent = outstanding(d)
-  return <section className="side"><h2>{t('stillToCome')}</h2><dl className="result"><div><dt>{t('pendingTax')} ({due.length})</dt><dd>{inr(due.reduce((a, r) => a + r.due, 0))}</dd></div>{int && <div><dt>{t('interestPending')} ({int.loans.length})</dt><dd>{inr(int.amount)}</dd></div>}</dl>
+  return <section className="side fundnow"><h2>{t('stillToCome')}</h2><dl className="result"><div><dt>{t('pendingTax')} ({due.length})</dt><dd>{inr(due.reduce((a, r) => a + r.due, 0))}</dd></div>{int && <div><dt>{t('interestPending')} ({int.loans.length})</dt><dd>{inr(int.amount)}</dd></div>}</dl>
     <h2>{t('fundNow')}</h2><dl className="result"><div><dt>{t('withoutLoans')}</dt><dd>{inr(round2(f.net - f.repaid + f.lent))}</dd></div><div><dt>{t('cashInHand')}</dt><dd>{inr(cash)}</dd></div><div><dt>{t('onLoan')}</dt><dd>{inr(lent)}</dd></div><div className="main"><dt>{t('totalFund')}</dt><dd>{inr(cash + lent)}</dd></div></dl></section>
 }
