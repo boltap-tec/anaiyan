@@ -7,7 +7,7 @@ const locked: Table[] = ['tax_payments', 'cash_entries', 'donations', 'late_tax'
 const unique: Partial<Record<Table, string[]>> = { tax_payments: ['event_id', 'member_id'], events: ['title'], categories: ['name'], borrowers: ['name'], members: ['code'] }
 const defaults: Partial<Record<Table, object>> = {
   members: { name_en: null, mobile: null, photo_path: null, kind: 'member', active: true }, borrowers: { mobile: null, member_id: null }, events: { message: null, closed: false, legacy: false },
-  categories: { system: false }, cash_entries: { receipt: 0, payment: 0, remarks: null, attachment_path: null, legacy_attachment: null }, donations: { member_id: null, mobile: null, remarks: null } }
+  categories: { system: false }, cash_entries: { receipt: 0, payment: 0, remarks: null, attachment_path: null, legacy_attachment: null, spent_by: null, spent_mobile: null }, donations: { member_id: null, mobile: null, remarks: null } }
 const isClosed = (d: Data, id: number) => d.events.find(e => e.id === id)?.closed
 const mustBeOpen = (d: Data, id: number) => { if (isClosed(d, id) !== false) fail('This event is closed') }
 /** The database's own rules in small: gives the data as it will be after the change, or the same refusal the server would give. */

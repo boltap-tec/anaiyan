@@ -33,7 +33,7 @@ test('the phone and the server reach the same accounts from the same changes', a
   await both(op('insert', 'late_tax', { tax_event_id: 1, member_id: 2, event_id: 2, amount: 300, paid_on: '2026-05-01' }), /more than the pending/)
   await both(op('insert', 'categories', { name: 'Flowers', kind: 'payment' }))
   const bill = op('insert', 'cash_entries', { event_id: 2, entry_date: '2026-05-01', category: 'Flowers', receipt: 0, payment: 250.5, remarks: null, attachment_path: null }); await both(bill)
-  await both(op('update', 'cash_entries', { payment: 300, remarks: 'x' }, { id: bill.row.id })); await both(op('remove', 'categories', {}, { name: 'Flowers' }), /foreign key/)
+  await both(op('update', 'cash_entries', { payment: 300, remarks: 'x', spent_by: 'One', spent_mobile: '9000000001' }, { id: bill.row.id })); await both(op('remove', 'categories', {}, { name: 'Flowers' }), /foreign key/)
   await both(op('insert', 'donations', { event_id: 2, donor: 'D', mobile: null, member_id: null, amount: 100, donated_on: '2026-05-01', remarks: null }))
   await both(op('update', 'cash_entries', { payment: 1 }, { id: 5 }), /no longer exists/)
   await both(settle(1, 1800, 30000, 50000)); await both(settle(1, 1800, 0, 0), /already settled/)

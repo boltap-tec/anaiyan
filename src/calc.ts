@@ -1,4 +1,4 @@
-import type { Data, Ev, Loan } from './types.ts'
+import type { Cash, Data, Ev, Loan } from './types.ts'
 const sum = (n: number[]) => n.reduce((a, b) => a + b, 0)
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
@@ -104,6 +104,20 @@ export function bookParts(b: ReturnType<typeof eventBook>) {
   const repaid = b.income.find(g => g.auto === 'loanRepaid'), lent = b.expense.find(g => g.auto === 'loanGiven')
   const receipts = round2(b.receipts - (repaid?.total ?? 0)), payments = round2(b.payments - (lent?.total ?? 0)), net = round2(receipts - payments)
   return { income: b.income.filter(g => g !== repaid), expense: b.expense.filter(g => g !== lent), receipts, payments, net, left: round2((b.opening ?? 0) + net), repaid, lent, loans: !!(repaid || lent) }
+}
+export type Spender = { key: string; name: string; mobile: string | null; lines: Cash[]; receipts: number; payments: number }
+/** Typed cash book entries of these events, person by person. One phone number is one login, whatever name was typed with it; entries without a name or number come last. */
+export function spendBook(d: Data, evs: Ev[]) {
+  const at = new Map(evs.map(e => [e.id, e.event_date])), all = new Map<string, Cash[]>()
+  for (const c of d.cash_entries.filter(c => at.has(c.event_id)).sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.id - b.id)) {
+    const key = cleanMobile(c.spent_mobile ?? '') ?? (c.spent_by?.trim().toLowerCase() || ''); all.set(key, [...(all.get(key) ?? []), c])
+  }
+  const people = [...all].map(([key, lines]): Spender => {
+    const mobile = cleanMobile(key), typed = [...lines].reverse().find(l => l.spent_by)?.spent_by ?? ''
+    const known = mobile && (d.app_users.find(u => u.mobile === mobile)?.name || d.members.find(m => cleanMobile(m.mobile ?? '') === mobile)?.name)
+    return { key, name: known || typed, mobile, lines, receipts: round2(sum(lines.map(l => l.receipt))), payments: round2(sum(lines.map(l => l.payment))) }
+  }).sort((a, b) => +!a.key - +!b.key || b.payments - a.payments || b.receipts - a.receipts || a.name.localeCompare(b.name))
+  return { people, receipts: round2(sum(people.map(p => p.receipts))), payments: round2(sum(people.map(p => p.payments))) }
 }
 /** The fund's opening cash that makes this event start with the money really in hand. Every event moves by the same difference. */
 export const openingCashFor = (d: Data, ev: Ev, actual: number) => round2(d.settings[0].opening_cash + actual - (eventBook(d, ev).opening ?? actual))

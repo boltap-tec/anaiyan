@@ -95,3 +95,11 @@ test('arranged order: kept through renewals, new people come last, hidden ones k
   assert.deepEqual(c.moveTo([1, 2, 3, 4], 3, 0), [4, 1, 2, 3]); assert.deepEqual(c.moveTo([1, 2, 3, 4], 0, 2), [2, 3, 1, 4])
   assert.deepEqual(c.mergeOrder([5, 1, 7, 2], [1, 2, 8], [8, 2, 1]), [5, 8, 7, 2, 1]); assert.deepEqual(c.mergeOrder([], [1, 2], [2, 1]), [2, 1])
 })
+test('spend by login: one number is one person, names without a number stand alone, unnamed last, totals match the cash book', () => {
+  const d = base(), e = (id, spent_by, spent_mobile, payment, receipt = 0, event_id = 2) => ({ id, event_id, entry_date: '2026-12-27', category: 'Food', receipt, payment, spent_by, spent_mobile })
+  d.members[0].name = 'One'; d.members[0].mobile = '+91 90000 00001'
+  d.cash_entries = [e(1, null, null, 999), e(2, 'One', '9000000001', 100.1), e(3, 'Helper', '9000000001', 200.2), e(4, 'Two', null, 50), e(5, ' two', null, 0, 30), e(6, 'One', '9000000001', 7, 0, 1)]
+  const b = c.spendBook(d, [d.events[1]]), f = c.eventFlow(d, d.events[1])
+  assert.deepEqual(b.people.map(p => [p.name, p.mobile, p.lines.length, p.receipts, p.payments]), [['One', '9000000001', 2, 0, 300.3], [' two', null, 2, 30, 50], ['', null, 1, 0, 999]])
+  assert.deepEqual([b.receipts, b.payments], [f.manualIn, c.round2(f.manualOut)]); assert.equal(c.spendBook(d, d.events).people[1].name, ' two'); assert.equal(c.spendBook(d, d.events).people[0].payments, 307.3)
+})
