@@ -82,9 +82,9 @@ export const FACE = 640   // longest side of a member photo: sharp in the app, l
 export const isMe = (me: AppUser, m: Member) => cleanMobile(m.mobile ?? '') === me.mobile
 /** The person signed in, as kept beside the money they take or give. */
 export const signedIn = (d: Data, me: AppUser) => ({ by: me.name ?? d.members.find(m => isMe(me, m))?.name ?? null, mobile: me.mobile as string | null })
-/** Name and phone of whoever handled the money. A new entry starts with the person signed in; an earlier entry without a name is never given one by itself. */
+/** Name and phone of whoever handled the money. A new entry, or an earlier one opened without a name, starts with the person signed in; it is kept only when the form is saved. */
 export function usePerson(old?: { by?: string | null; mobile?: string | null }) {
-  const { d, me } = useStore(), list = useId(), first = old ?? signedIn(d, me), [by, setBy] = useState(first.by ?? ''), [phone, setPhone] = useState(first.mobile ?? '')
+  const { d, me } = useStore(), list = useId(), first = old?.by || old?.mobile ? old : signedIn(d, me), [by, setBy] = useState(first.by ?? ''), [phone, setPhone] = useState(first.mobile ?? '')
   const typeName = (v: string) => { setBy(v); const m = d.members.filter(m => m.active && m.name === v.trim()), n = m.length === 1 && cleanMobile(m[0].mobile ?? ''); if (n) setPhone(n) }
   return {
     value() { const mobile = phone.trim() ? cleanMobile(phone) : null; if (phone.trim() && !mobile) throw new Error(t('badMobile')); return { by: by.trim() || null, mobile } },
