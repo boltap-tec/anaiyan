@@ -32,7 +32,7 @@ export async function reportPages(report: HTMLElement, foot: string): Promise<HT
     const box = (e: Element) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom] as const }
     const total = Math.ceil(doc.body.getBoundingClientRect().height), whole = [...doc.querySelectorAll(WHOLE)].map(box)
     // a heading goes with the first row under it, a total with the last row above it
-    for (const h of doc.querySelectorAll('.ghead,.side>h2,thead')) { const next = h.matches('thead') ? h.parentElement!.querySelector('tbody tr') : h.matches('.ghead') ? h.parentElement!.querySelector('li') : h.nextElementSibling; if (next) whole.push([box(h)[0], next.matches('.scroll') ? box(h)[1] + 60 : box(next)[1]]) }
+    for (const h of doc.querySelectorAll('.ghead,.side>h2,thead')) { const next = h.matches('thead') ? h.parentElement!.querySelector('tbody tr') : h.matches('.ghead') ? h.parentElement!.querySelector('li') : h.nextElementSibling; if (next) whole.push([box(h)[0], next.matches('.scroll,.ledger') ? box(h)[1] + 60 : box(next)[1]]) }
     for (const s of doc.querySelectorAll('.sum,tfoot')) { const up = [...(s.matches('tfoot') ? s.parentElement!.querySelectorAll('tbody tr') : s.parentElement!.querySelectorAll('li,.first'))].at(-1); if (up) whole.push([box(up)[0], box(s)[1]]) }
     const tables = [...doc.querySelectorAll('table')].map(x => ({ t: box(x), head: box(x.querySelector('thead') ?? x) }))
     const cuts: { from: number; to: number; head?: readonly [number, number] }[] = []

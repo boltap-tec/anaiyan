@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Check, MessageCircle, Pencil, Plus, Send } from 'lucide-react'
 import { api } from '../api'
-import { activeLoans, dueMonths, interestFor, loanBook, openEvent, outstanding, pendingInterest, round2 } from '../calc'
+import { activeLoans, dueMonths, interestFor, loanBook, loansInOrder, openEvent, outstanding, pendingInterest, round2 } from '../calc'
 import { day, inr, t } from '../i18n'
 import { useStore } from '../store'
 import type { Borrower, Data, Ev, Loan } from '../types'
+import { OrderButton } from './Order'
 import { ShareIcon, ShareSheet, type SendKind } from './Share'
 import { Counts, loanTiles, Summary, Tiles } from './Summary'
 import { Avatar, Chips, Confirm, Empty, Field, Form, hit, Money, SearchBox, Sheet } from '../ui'
@@ -24,7 +25,8 @@ const Delete = ({ loan: l, onDone }: { loan: Loan; onDone: () => void }) => { co
 export function LoansPage() {
   const { d, admin } = useStore(), ev = openEvent(d), [q, setQ] = useState(''), [show, setShow] = useState<'all' | 'pending' | 'done'>('all'), [pay, setPay] = useState<Loan>(), [who, setWho] = useState<number>(), [send, setSend] = useState<Borrower>(), [add, setAdd] = useState(false), [again, setAgain] = useState<Loan>(), [fix, setFix] = useState<Loan>()
   const person = (l: Loan) => d.borrowers.find(b => b.id === l.borrower_id)!, rate = d.settings[0].monthly_rate
-  const pend = ev ? pendingInterest(d, ev) : undefined, done = ev ? d.loan_terms.filter(l => l.settled_event_id === ev.id) : []
+  const pend = ev ? pendingInterest(d, ev) : undefined, done = ev ? loansInOrder(d, d.loan_terms.filter(l => l.settled_event_id === ev.id)) : []
+  const people = [...new Set(loansInOrder(d, [...activeLoans(d), ...done]).map(l => l.borrower_id))].map(id => ({ id, name: d.borrowers.find(b => b.id === id)!.name, note: activeLoans(d).filter(l => l.borrower_id === id).map(l => inr(l.principal)).join(' + ') }))
   const book = ev && loanBook(d, ev)
   // returned in full at this event and nothing given back yet
   const canGive = (l: Loan) => admin && ev && l.settled && l.settled_event_id === ev.id && l.principal_repaid === l.principal && !l.topup && !d.loan_terms.some(x => x.borrower_id === l.borrower_id && x.event_id === ev.id && !x.parent_id)
@@ -35,6 +37,7 @@ export function LoansPage() {
     {admin && ev && <button className="primary wide" onClick={() => setAdd(true)}><Plus />{t('newLoan')}</button>}{!ev && <p className="note">{t('noEventHelp')}</p>}
     <SearchBox value={q} onChange={setQ} />
     <Chips value={show} onChange={setShow} options={[['all', `${t('all')} (${activeLoans(d).length})`], ['pending', `${t('pending')} (${pend?.loans.length ?? 0})`], ['done', `${t('thisEvent')} (${done.length})`]]} />
+    <OrderButton field="loan_order" items={people} />
     <ul className="list loans">{list.map(l => { const b = person(l), m = ev ? dueMonths(d, l, ev) : 0, due = round2(l.arrears + interestFor(l.principal, m, rate)), waiting = ev && !l.settled && l.event_id !== ev.id
       return <li key={l.id}><button className="who" onClick={() => setWho(b.id)}><Avatar name={b.name} /><span><b>{b.name}</b><small>{inr(l.principal)} · {day(l.start_date)} {!l.settled && t('since')}{waiting ? ` · ${t('interest')} ${inr(due)}` : l.arrears ? ` · ${t('arrears')} ${inr(l.arrears)}` : ''}</small></span></button>{((ev && !l.settled) || b.mobile) && <ShareIcon name={b.name} onClick={() => setSend(b)} />}
         {l.settled ? <><span className="tag ok"><Check size={16} />{inr(round2(l.interest_paid + l.principal_repaid))}</span>{canGive(l) && <button className="primary small" onClick={() => setAgain(l)}>{t('giveAgain')}</button>}</> : waiting && admin ? <button className="primary small" onClick={() => setPay(l)}>{t('collectPay')}</button> : waiting ? <span className="tag">{t('pending')}</span> : null}

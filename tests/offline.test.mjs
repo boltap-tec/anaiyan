@@ -41,7 +41,7 @@ test('the phone and the server reach the same accounts from the same changes', a
   await both(settle(2, 600, 10000, 0)); const give = op('rpc', 'give_loan', { p_event: 2, p_borrower: 2, p_amount: 25000, p_date: '2026-05-01' }); await both(give)
   const mine = d.loan_terms.find(l => l.principal === 25000).id
   await both(op('rpc', 'edit_loan', { p_term: mine, p_principal: 20000 })); await both(op('rpc', 'undo_loan', { p_term: mine })); await both(op('rpc', 'give_loan', { p_event: 2, p_borrower: 2, p_amount: 7000, p_date: '2026-05-02' }))
-  await both(op('insert', 'borrowers', { name: 'B3', mobile: null })); await both(op('update', 'settings', { opening_cash: 77 }, { id: 1 }))
+  await both(op('insert', 'borrowers', { name: 'B3', mobile: null })); await both(op('update', 'settings', { opening_cash: 77 }, { id: 1 })); await both(op('update', 'settings', { loan_order: [2, 1] }, { id: 1 })); await both(op('update', 'settings', { tax_order: [2, 1] }, { id: 1 })); await both(op('update', 'settings', { tax_order: [] }, { id: 1 }))
   await both(op('insert', 'events', { title: 'E3', event_date: '2026-06-01', tax_amount: 500, interest_months: 1, message: null }), /one_open_event/)
   await both(op('update', 'events', { closed: true }, { id: 2 })); await both(op('remove', 'cash_entries', {}, { id: bill.row.id }), /closed/)
   assert.deepEqual(plain(d), plain(await load()))

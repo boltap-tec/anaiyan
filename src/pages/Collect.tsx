@@ -6,6 +6,7 @@ import { day, inr, t } from '../i18n'
 import { useStore } from '../store'
 import type { Ev } from '../types'
 import { LateTaxSheet } from './LateTax'
+import { OrderButton } from './Order'
 import { Summary, Tiles } from './Summary'
 import { Avatar, Bar, Chips, Confirm, Empty, Field, Form, hit, Money, SearchBox, Sheet } from '../ui'
 const owes = (old: OldDue[]) => round2(old.reduce((a, o) => a + o.due, 0))
@@ -27,6 +28,7 @@ export function CollectPage() {
       got.late > 0 && [t('lateTax'), inr(got.late), 'in', count(lateN)], oldSum > 0 && [t('oldTaxPending'), inr(oldSum), 'due', count(owing.length)], got.late > 0 && [t('taxReceived'), inr(got.total), 'main']]} /></Summary>
     <SearchBox value={q} onChange={setQ} />
     <Chips value={show} onChange={setShow} options={[['all', t('all')], ['pending', `${t('pending')} (${fam.length - paid})`], ['paid', `${t('paid')} (${paid})`], ...(owing.length || show === 'old' ? [['old', `${t('oldTax')} (${owing.length})`] as ['old', string]] : [])]} />
+    <OrderButton field="tax_order" items={rows.map(r => ({ id: r.member.id, name: r.member.name, note: r.member.code }))} />
     <ul className="list">{list.map(r => { const due = oldOf(r.member.id), collect = can && due.length > 0; return <li key={r.member.id}>
       <button className="who" onClick={() => setPick(r.member.id)}><Avatar name={r.member.name} path={r.member.photo_path} /><span><b>{r.member.name}</b><small>{r.member.code}{r.amount > 0 && ` · ${inr(r.amount)} · ${day((r.late.at(-1) ?? r.pay)!.paid_on)}`}</small>{due.length > 0 && <small className="owed">{t('oldTax')}: {inr(owes(due))} · {due.map(o => o.ev.title).join(', ')}</small>}</span></button>
       {(!collect || r.status === 'paid') && (r.status === 'paid' ? <span className="tag ok"><Check size={16} /><span>{t('paid')}</span></span> : old && r.due > 0 ? <button className="primary small" onClick={() => setPick(r.member.id)}>{t('collectOld')} · {inr(r.due)}</button> : r.status === 'part' ? <span className="tag warn">{t('part')} · {inr(r.due)}</span>

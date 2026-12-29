@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronDown, Download, FileText, Printer, ReceiptText, Share2 } from 'lucide-react'
-import { activeLoans, cashInHand, dueMonths, eventBook, eventFlow, interestFor, loanBook, openEvent, outstanding, pendingInterest, pendingTaxByEvent, round2, sortedEvents, taxRows, type Group } from '../calc'
+import { activeLoans, bookParts, cashInHand, dueMonths, eventBook, eventFlow, interestFor, loanBook, openEvent, outstanding, pendingInterest, pendingTaxByEvent, round2, sortedEvents, taxRows, type Group } from '../calc'
 import { day, inr, t, type Key } from '../i18n'
 import { useStore } from '../store'
 import type { Ev } from '../types'
@@ -18,15 +18,16 @@ const label = (g: Group) => g.auto ? t(g.auto) : g.name
 export function ReportsPage() {
   const { d, admin } = useStore(), events = sortedEvents(d).reverse(), [id, setId] = useState((openEvent(d) ?? events[0])?.id), [kind, setKind] = useState<Kind>('summary'), [open, setOpen] = useState<string[]>([]), [late, setLate] = useState<{ ev: Ev; id: number }>(), [send, setSend] = useState(false), [pdf, setPdf] = useState(false), sheetRef = useRef<HTMLElement>(null)
   const ev = d.events.find(e => e.id === id); if (!ev) return <Empty text={t('noEvent')} />
-  const book = eventBook(d, ev), lb = ev.legacy ? undefined : loanBook(d, ev), cur = !ev.closed, owed = pendingTaxByEvent(d), keys = [...book.income.map(g => 'in' + g.name), ...book.expense.map(g => 'out' + g.name), ...(lb?.rows.length ? ['loans'] : [])]
+  const book = eventBook(d, ev), p = bookParts(book), lb = ev.legacy ? undefined : loanBook(d, ev), cur = !ev.closed, owed = pendingTaxByEvent(d), keys = [...book.income.map(g => 'in' + g.name), ...book.expense.map(g => 'out' + g.name), ...(lb?.rows.length ? ['loans'] : [])]
   const sum = (n: number[]) => round2(n.reduce((a, b) => a + b, 0)), cell = (v: Cell) => typeof v === 'number' ? inr(v) : v
   // Imported events have no known cash at start, so only income minus expense can be shown for them.
-  const left = book.closing ?? book.net, inHand = round2((book.opening ?? 0) + book.receipts), netLabel: Key = book.closing == null ? 'net' : cur && book.closing === cashInHand(d) ? 'cashInHand' : 'closingCash', working = `${inr(inHand)} − ${inr(book.payments)}`
+  const left = book.closing ?? book.net, inHand = round2((book.opening ?? 0) + p.receipts), netLabel: Key = book.closing == null ? 'net' : cur && book.closing === cashInHand(d) ? 'cashInHand' : 'closingCash', working = `${inr(inHand)} − ${inr(p.payments)}`, loanIn = p.repaid?.total ?? 0, loanOut = p.lent?.total ?? 0, loanWorking = `${inr(p.left)} + ${inr(loanIn)} − ${inr(loanOut)}`
   let head: string[], rows: Cell[][], total: Cell[] | undefined, phoneCol = -1
   if (kind === 'summary') {
     const flat = (g: Group, side: 0 | 1): Cell[][] => g.lines.map(l => [t(side ? 'payment' : 'receipt'), label(g), [l.name, l.note].filter(Boolean).join(' · '), l.date, side ? 0 : l.amount, side ? l.amount : 0])
-    head = [t('type'), t('category'), t('details'), t('date'), t('receipt'), t('payment')]; rows = [...book.income.flatMap(g => flat(g, 0)), ...book.expense.flatMap(g => flat(g, 1))]; total = [t('total'), '', '', '', book.receipts, book.payments]
-  } else if (kind === 'events') { head = [t('event'), t('receipt'), t('payment'), t('net'), t('closingCash')]; rows = events.map(e => { const b = eventBook(d, e); return [e.title, b.receipts, b.payments, b.net, b.closing ?? ''] }) }
+    head = [t('type'), t('category'), t('details'), t('date'), t('receipt'), t('payment')]; rows = [...p.income.flatMap(g => flat(g, 0)), ...p.expense.flatMap(g => flat(g, 1))]; total = [t('total'), '', '', '', p.receipts, p.payments]
+    if (p.loans) { const loan = (g: Group | undefined, side: 0 | 1) => g ? flat(g, side).map(r => [t('loans'), ...r.slice(1)]) : []; rows = [...rows, total, ...loan(p.repaid, 0), ...loan(p.lent, 1)]; total = [`${t('total')} · ${t('loans')}`, '', '', '', loanIn, loanOut] }
+  } else if (kind === 'events') { head = [t('event'), t('receipt'), t('payment'), t('net'), t('loanRepaid'), t('loanGiven'), t('closingCash')]; rows = events.map(e => { const b = eventBook(d, e), q = bookParts(b); return [e.title, q.receipts, q.payments, q.net, q.repaid?.total ?? 0, q.lent?.total ?? 0, b.closing ?? ''] }) }
   else if (kind === 'donations') { const r = d.donations.filter(x => x.event_id === ev.id).sort((a, b) => a.donated_on.localeCompare(b.donated_on) || a.id - b.id); phoneCol = 1; head = [t('donor'), t('mobile'), t('date'), t('remarks'), t('amount')]; rows = r.map(x => [x.donor, x.mobile ?? '', day(x.donated_on), x.remarks ?? '', x.amount]); total = [t('total'), '', '', '', sum(r.map(x => x.amount))] }
   else if (kind === 'tax') { const r = taxRows(d, ev).filter(x => x.due > 0); phoneCol = 2; head = [t('code'), t('name'), t('mobile'), t('pending')]; rows = r.map(x => [x.member.code, x.member.name, x.member.mobile ?? '', x.due]); total = [t('total'), '', '', sum(r.map(x => x.due))] }
   else if (kind === 'taxAll') { head = [t('event'), t('code'), t('name'), t('mobile'), t('pending')]; rows = owed.flatMap(g => g.rows.map(x => [g.ev.title, x.member.code, x.member.name, x.member.mobile ?? '', x.due])); total = [t('total'), '', '', '', sum(owed.map(g => g.total))] }
@@ -35,12 +36,14 @@ export function ReportsPage() {
   const byEvent = kind !== 'events' && kind !== 'phones' && kind !== 'taxAll', name = byEvent ? `${ev.title}-${kind}` : kind
   const brief = (title: Key, gs: Group[], n: number) => ['', `*${t(title)}: ${inr(n)}*`, ...gs.map(g => `${label(g)}: ${inr(g.total)}`)]
   const text = [`*${d.settings[0].fund_name} · ${byEvent ? ev.title : t(titles[kind])}*`, ...(kind === 'summary'
-    ? [...(book.opening != null ? [`${t('openingBalance')}: ${inr(book.opening)}`] : []), ...brief('receipt', book.income, book.receipts), ...brief('payment', book.expense, book.payments), '', `${t('net')}: ${inr(book.net)}`, ...(book.closing != null ? [`*${t(netLabel)}: ${inr(book.closing)}*`] : []), ...(lb?.rows.length ? ['', `*${t('loanSummary')}*`, ...loanLines(lb, cur).map(([k, n]) => `${t(k)}: ${inr(n)}`)] : [])]
-    : kind === 'events' ? rows.map(r => `${r[0]}: ${t('receipt')} ${cell(r[1])}, ${t('payment')} ${cell(r[2])}, ${t('net')} ${cell(r[3])}`)
+    ? [...(book.opening != null ? [`${t('openingBalance')}: ${inr(book.opening)}`] : []), ...brief('receipt', p.income, p.receipts), ...brief('payment', p.expense, p.payments), '', `${t('net')}: ${inr(p.net)}`, ...(p.loans ? [`*${t('beforeLoans')}: ${inr(p.left)}*`, '', `*${t('loans')}*`, `${t('loanRepaid')}: ${inr(loanIn)}`, `${t('loanGiven')}: ${inr(loanOut)}`] : []), ...(book.closing != null ? [`*${t(netLabel)}: ${inr(book.closing)}*`] : []), ...(lb?.rows.length ? ['', `*${t('loanSummary')}*`, ...loanLines(lb, cur).map(([k, n]) => `${t(k)}: ${inr(n)}`)] : [])]
+    : kind === 'events' ? rows.map(r => `${r[0]}: ${t('receipt')} ${cell(r[1])}, ${t('payment')} ${cell(r[2])}, ${t('net')} ${cell(r[3])}${r[4] || r[5] ? `, ${t('loanRepaid')} ${cell(r[4])}, ${t('loanGiven')} ${cell(r[5])}` : ''}`)
     : kind === 'taxAll' ? [...owed.flatMap(g => ['', `*${g.ev.title} (${g.rows.length}): ${inr(g.total)}*`, ...g.rows.map(x => `${x.member.code}  ${x.member.name}  ${inr(x.due)}`)]), '', `*${t('total')}: ${inr(sum(owed.map(g => g.total)))}*`]
     : [...rows, ...(total ? [total] : [])].map(r => r.filter((v, i) => i !== phoneCol && v !== '' && v !== 0).map(cell).join('  ')))].join('\n')
   const side = (title: Key, gs: Group[], sum: number, start?: number) => ({ title: t(title), rows: [...(start != null ? [{ label: t('openingBalance'), value: inr(start) }] : []), ...gs.map(g => ({ label: label(g), value: inr(g.total), part: g.total / sum }))], total: inr(round2(sum + (start ?? 0))) })
-  const sheet = (): Summary => ({ fund: d.settings[0].fund_name, title: `${ev.title} · ${day(ev.event_date)}`, totalLabel: t('total'), income: side('receipt', book.income, book.receipts, book.opening), expense: side('payment', book.expense, book.payments), netLabel: t(netLabel), working, net: inr(left) })
+  const sheet = (): Summary => ({ fund: d.settings[0].fund_name, title: `${ev.title} · ${day(ev.event_date)}`, totalLabel: t('total'), parts: [
+    { income: side('receipt', p.income, p.receipts, book.opening), expense: side('payment', p.expense, p.payments), netLabel: t(p.loans ? 'beforeLoans' : netLabel), working, net: inr(p.loans ? p.left : left) },
+    ...(p.loans ? [{ heading: t('loans'), slim: true, income: side('loanRepaid', [], loanIn), expense: side('loanGiven', [], loanOut), netLabel: t(netLabel), working: loanWorking, net: inr(left) }] : [])] })
   const csv = () => { const esc = (v: Cell) => typeof v === 'number' ? v : `"${(/^[=+\-@]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`, a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + [head, ...rows, ...(total ? [total] : [])].map(r => r.map(esc).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = `${name}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) }
   const showAll = () => { if (kind === 'summary') flushSync(() => setOpen(keys)) }
   const paper = () => { showAll(); print() }   // closed sections would be missing on paper
@@ -51,8 +54,10 @@ export function ReportsPage() {
     <section className="card report" ref={sheetRef}><header className="rephead"><img src="/icon.svg" alt="" /><div><h2>{d.settings[0].fund_name}</h2><p>{byEvent && `${ev.title} · ${day(ev.event_date)} · `}{t(titles[kind])}</p></div></header>
       {kind === 'summary' ? <>
         {ev.legacy && <p className="note">{t('oldNote')}</p>}
-        <div className="ledger"><Side title="receipt" id="in" groups={book.income} sum={book.receipts} opening={book.opening} open={open} flip={flip} /><Side title="payment" id="out" groups={book.expense} sum={book.payments} open={open} flip={flip} />
-          <div className="left"><span><b>{t(netLabel)}</b><small>{working}</small></span><strong>{inr(left)}</strong></div></div>
+        <div className="ledger"><Side title="receipt" id="in" groups={p.income} sum={p.receipts} opening={book.opening} open={open} flip={flip} /><Side title="payment" id="out" groups={p.expense} sum={p.payments} open={open} flip={flip} />
+          <div className="left"><span><b>{t(p.loans ? 'beforeLoans' : netLabel)}</b><small>{working}</small></span><strong>{inr(p.loans ? p.left : left)}</strong></div></div>
+        {p.loans && <section className="side loanpart"><h2>{t('loans')}</h2><div className="ledger"><Side title="loanRepaid" id="in" groups={p.repaid ? [p.repaid] : []} sum={loanIn} open={open} flip={flip} /><Side title="loanGiven" id="out" groups={p.lent ? [p.lent] : []} sum={loanOut} open={open} flip={flip} />
+          <div className="left"><span><b>{t(netLabel)}</b><small>{loanWorking}</small></span><strong>{inr(left)}</strong></div></div></section>}
         {keys.length > 0 && <button className="noprint wide gap" onClick={() => setOpen(allOpen ? [] : keys)}>{t(allOpen ? 'hideDetails' : 'showDetails')}</button>}
         {lb && lb.rows.length > 0 && <LoanSummary book={lb} cur={cur} on={open.includes('loans')} flip={() => flip('loans')} />}
         {!ev.legacy && <Extra ev={ev} />}</>
@@ -66,10 +71,10 @@ export function ReportsPage() {
     {late && <LateTaxSheet key={`${late.ev.id}-${late.id}`} ev={late.ev} memberId={late.id} onClose={() => setLate(undefined)} />}</>
 }
 /** One side of the sheet. Cash at start belongs to the money-in side, so its total is everything there was to spend. */
-function Side({ title, id, groups, sum, opening, open, flip }: { title: 'receipt' | 'payment'; id: 'in' | 'out'; groups: Group[]; sum: number; opening?: number; open: string[]; flip: (k: string) => void }) {
-  const [bill, setBill] = useState<{ path: string; title: string }>()
+function Side({ title, id, groups, sum, opening, open, flip }: { title: 'receipt' | 'payment' | 'loanRepaid' | 'loanGiven'; id: 'in' | 'out'; groups: Group[]; sum: number; opening?: number; open: string[]; flip: (k: string) => void }) {
+  const [bill, setBill] = useState<{ path: string; title: string }>(), loan = title === 'loanRepaid' || title === 'loanGiven'   // a loan column has one group, already named by its heading
   return <section className={'col ' + id}>{bill && <PhotoSheet {...bill} onClose={() => setBill(undefined)} />}<h2>{t(title)}</h2><div className="items">{opening != null && <div className="first"><b>{t('openingBalance')}</b><b>{inr(opening)}</b></div>}{!groups.length && opening == null && <Empty />}
-    {groups.map(g => { const k = id + g.name, on = open.includes(k); return <div key={k} className="group"><button className="ghead" aria-expanded={on} onClick={() => flip(k)}><span><b>{label(g)}</b><small> {g.lines.length} · {Math.round(g.total / sum * 100)}%</small></span><b>{inr(g.total)}</b><ChevronDown size={16} className="noprint" /></button><Bar part={g.total} whole={sum} />
+    {groups.map(g => { const k = id + g.name, on = open.includes(k); return <div key={k} className="group"><button className="ghead" aria-expanded={on} onClick={() => flip(k)}><span><b>{loan ? t('details') : label(g)}</b><small> {g.lines.length}{!loan && ` · ${Math.round(g.total / sum * 100)}%`}</small></span><b>{inr(g.total)}</b><ChevronDown size={16} className="noprint" /></button>{!loan && <Bar part={g.total} whole={sum} />}
       {on && <ul>{g.lines.map((l, i) => <li key={i}><span>{l.name || label(g)}<small className="line">{[l.note, day(l.date)].filter(Boolean).join(' · ')}</small></span>{l.bill && <button className="icon noprint" title={t('viewBill')} aria-label={`${t('viewBill')} ${l.name || label(g)}`} onClick={() => setBill({ path: l.bill!, title: `${label(g)} · ${inr(l.amount)}` })}><ReceiptText size={18} /></button>}<span className="num">{inr(l.amount)}</span></li>)}</ul>}</div> })}</div>
     <div className="sum"><b>{t('total')}</b><b className={id}>{inr(round2(sum + (opening ?? 0)))}</b></div></section>
 }

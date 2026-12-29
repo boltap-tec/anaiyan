@@ -57,6 +57,9 @@ test('event book: groups add up to the totals, cash carries over between events'
   const [old, a, b] = d.events.map(e => c.eventBook(d, e))
   assert.equal(old.opening, undefined); assert.equal(a.opening, 5000); assert.equal(a.receipts, 700 + 1001 + 3150 + 10000); assert.equal(a.payments, 1000 + 250.5 + 2000 + 4000)
   assert.equal(b.opening, a.closing); assert.equal(b.closing, c.cashInHand(d))
+  const p = c.bookParts(a)   // loan money stands apart, and both parts end at the same cash
+  assert.deepEqual([p.receipts, p.payments, p.repaid.total, p.lent.total], [700 + 1001 + 3150, 1250.5, 10000, 6000]); assert.equal(total(p.income), p.receipts); assert.equal(total(p.expense), p.payments)
+  assert.equal(p.left + p.repaid.total - p.lent.total, a.closing); assert.equal(c.bookParts(b).loans, false); assert.equal(c.bookParts(b).left, b.closing)
 })
 test('cash at start corrected: that event opens with the typed cash and cash in hand moves by the difference', () => {
   const d = base(); d.tax_payments.forEach(x => { x.paid_on = '2026-12-27' }); d.cash_entries.forEach(x => { x.entry_date = '2026-12-27' })
@@ -83,4 +86,12 @@ test('loan summary: interest only, taken again (same, more, less), closed, given
   ev.closed = true; d.events.push({ id: 3, event_date: '2027-05-01', closed: false, legacy: false, interest_months: 4 })
   Object.assign(d.loan_terms.find(l => l.id === 103), { settled: true, settled_event_id: 3, interest_paid: 3000, principal_repaid: 50000 })
   assert.deepEqual(c.loanBook(d, ev), b); assert.equal(c.loanBook(d, d.events[2]).start, 210000)   // later events leave it unchanged
+})
+test('arranged order: kept through renewals, new people come last, hidden ones keep their place', () => {
+  const d = base(), ev = d.events[1]; d.settings[0].tax_order = [3, 2]; assert.deepEqual(c.taxRows(d, ev).map(r => r.member.id), [3, 2, 1])
+  d.borrowers = [1, 2, 3].map(id => ({ id, name: 'B' + id })); d.loan_terms = [1, 2, 3].map(id => loan({ id, borrower_id: id })); d.settings[0].loan_order = [3, 1]
+  assert.deepEqual(c.activeLoans(d).map(l => l.borrower_id), [3, 1, 2]); assert.deepEqual(c.loanBook(d, ev).rows.map(r => r.id), [3, 1, 2])
+  Object.assign(d.loan_terms[2], { settled: true, settled_event_id: 2, principal_repaid: 0 }); d.loan_terms.push(loan({ id: 9, borrower_id: 3, event_id: 2, parent_id: 3 })); assert.deepEqual(c.activeLoans(d).map(l => l.id), [9, 1, 2])
+  assert.deepEqual(c.moveTo([1, 2, 3, 4], 3, 0), [4, 1, 2, 3]); assert.deepEqual(c.moveTo([1, 2, 3, 4], 0, 2), [2, 3, 1, 4])
+  assert.deepEqual(c.mergeOrder([5, 1, 7, 2], [1, 2, 8], [8, 2, 1]), [5, 8, 7, 2, 1]); assert.deepEqual(c.mergeOrder([], [1, 2], [2, 1]), [2, 1])
 })

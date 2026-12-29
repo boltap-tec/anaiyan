@@ -33,7 +33,7 @@ export const SearchBox = ({ value, onChange }: { value: string; onChange: (v: st
 export const Chips = <T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) => <div className="chips">{options.map(([v, l]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>)}</div>
 export const Bar = ({ part, whole }: { part: number; whole: number }) => <div className="bar"><i style={{ width: `${whole ? Math.min(100, part / whole * 100) : 0}%` }} /></div>
 export const Empty = ({ text }: { text?: string }) => <p className="empty">{text ?? t('empty')}</p>
-export const hit = (q: string, ...v: (string | null | undefined)[]) => { const s = q.trim().toLowerCase(); return !s || v.some(x => x?.toLowerCase().includes(s)) }
+export { hit } from './search'
 // Links last an hour. Reusing them lets the browser keep the pictures instead of downloading them on every page.
 const links = new Map<string, { at: number; url: Promise<string> }>()
 function fileUrl(path: string) {

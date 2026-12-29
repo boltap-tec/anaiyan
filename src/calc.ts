@@ -2,6 +2,18 @@ import type { Data, Ev, Loan } from './types.ts'
 const sum = (n: number[]) => n.reduce((a, b) => a + b, 0)
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
+/** Puts a list in the order an admin arranged. Anything not arranged yet keeps its usual order, after the rest. */
+export function inOrder<T>(list: T[], order: number[] | undefined, id: (x: T) => number): T[] {
+  if (!order?.length) return list
+  const at = new Map(order.map((x, i) => [x, i])), nth = (x: T) => at.get(id(x)) ?? order.length
+  return [...list].sort((a, b) => nth(a) - nth(b))
+}
+export function moveTo<T>(list: T[], from: number, to: number): T[] { const l = [...list]; l.splice(to, 0, ...l.splice(from, 1)); return l }
+/** The new order to keep. Ids not on screen (a closed loan, an inactive member) stay in their old places. */
+export function mergeOrder(saved: number[], before: number[], after: number[]) {
+  const shown = new Set(after), next = [...after]
+  return [...saved, ...before.filter(x => !saved.includes(x))].map(x => shown.has(x) ? next.shift()! : x)
+}
 /** Whole months between two yyyy-mm-dd dates. */
 export function monthsBetween(from: string, to: string) {
   const [y1, m1, d1] = from.split('-').map(Number), [y2, m2, d2] = to.split('-').map(Number)
@@ -19,7 +31,9 @@ export function dueMonths(d: Data, loan: Loan, ev: Ev) {
 export const interestFor = (principal: number, months: number, rate: number) => round2(principal * rate * months / 100)
 /** Cash handed over for a new loan; differs from the principal only when that was corrected after the event closed. */
 const given = (l: Loan) => l.lent ?? l.principal
-export const activeLoans = (d: Data) => d.loan_terms.filter(l => !l.settled)
+/** Loans in the arranged order. It goes by borrower, because every payment starts a new loan entry. */
+export const loansInOrder = (d: Data, loans: Loan[]) => inOrder(loans, d.settings[0].loan_order, l => l.borrower_id)
+export const activeLoans = (d: Data) => loansInOrder(d, d.loan_terms.filter(l => !l.settled))
 export const outstanding = (d: Data) => sum(activeLoans(d).map(l => l.principal))
 export function pendingInterest(d: Data, ev: Ev) {
   const loans = activeLoans(d).filter(l => l.event_id !== ev.id)
@@ -53,7 +67,7 @@ export function loanBook(d: Data, ev: Ev) {
   // a term is owed from the event that opened it until the event that settled it
   const before = (l: Loan) => nth(l.event_id) < at && (!l.settled || nth(l.settled_event_id!) >= at)
   const after = (l: Loan) => nth(l.event_id) <= at && (!l.settled || nth(l.settled_event_id!) > at)
-  const rows = d.borrowers.map(b => {
+  const rows = inOrder(d.borrowers, d.settings[0].loan_order, b => b.id).map(b => {
     const own = d.loan_terms.filter(l => l.borrower_id === b.id), paid = own.filter(l => l.settled && l.settled_event_id === ev.id)
     const start = round2(sum(own.filter(before).map(l => l.principal))), end = round2(sum(own.filter(after).map(l => l.principal)))
     const interest = round2(sum(paid.map(l => l.interest_paid))), returned = round2(sum(paid.map(l => l.principal_repaid)))
@@ -85,17 +99,24 @@ export function eventBook(d: Data, ev: Ev) {
   const opening = auto ? round2(d.settings[0].opening_cash + sum(before.map(e => eventFlow(d, e).net))) : undefined
   return { income, expense, receipts: round2(f.receipts), payments: round2(f.payments), net: round2(f.net), opening, closing: opening == null ? undefined : round2(opening + f.net) }
 }
+/** The book in two parts: income and expense without loan money, then loans repaid and given. Both together end at the same closing cash. */
+export function bookParts(b: ReturnType<typeof eventBook>) {
+  const repaid = b.income.find(g => g.auto === 'loanRepaid'), lent = b.expense.find(g => g.auto === 'loanGiven')
+  const receipts = round2(b.receipts - (repaid?.total ?? 0)), payments = round2(b.payments - (lent?.total ?? 0)), net = round2(receipts - payments)
+  return { income: b.income.filter(g => g !== repaid), expense: b.expense.filter(g => g !== lent), receipts, payments, net, left: round2((b.opening ?? 0) + net), repaid, lent, loans: !!(repaid || lent) }
+}
 /** The fund's opening cash that makes this event start with the money really in hand. Every event moves by the same difference. */
 export const openingCashFor = (d: Data, ev: Ev, actual: number) => round2(d.settings[0].opening_cash + actual - (eventBook(d, ev).opening ?? actual))
 /** What each member paid for an event, including tax collected after it closed. */
 export function taxRows(d: Data, ev: Ev) {
   const paid = new Map(d.tax_payments.filter(t => t.event_id === ev.id).map(t => [t.member_id, t]))
   const lateFor = (id: number) => d.late_tax.filter(x => x.tax_event_id === ev.id && x.member_id === id)
-  return d.members.filter(m => paid.has(m.id) || lateFor(m.id).length || (m.active && !ev.closed) || (m.active && m.kind === 'member')).map(member => {
+  const rows = d.members.filter(m => paid.has(m.id) || lateFor(m.id).length || (m.active && !ev.closed) || (m.active && m.kind === 'member')).map(member => {
     const pay = paid.get(member.id), late = lateFor(member.id), amount = round2((pay?.amount ?? 0) + sum(late.map(x => x.amount)))
     const status: 'paid' | 'part' | 'pending' = member.kind === 'other' ? (pay ? 'paid' : 'pending') : !pay && !late.length ? 'pending' : amount < ev.tax_amount ? 'part' : 'paid'
     return { member, pay, late, amount, status, due: member.kind === 'other' ? 0 : round2(Math.max(0, ev.tax_amount - amount)) }
   }).sort((a, b) => a.member.kind.localeCompare(b.member.kind) || a.member.code.localeCompare(b.member.code))
+  return inOrder(rows, d.settings[0].tax_order, r => r.member.id)
 }
 /** Tax still owed for every event, newest first; events with nothing owed are left out. */
 export const pendingTaxByEvent = (d: Data) => sortedEvents(d).reverse().map(ev => { const rows = taxRows(d, ev).filter(r => r.due > 0); return { ev, rows, total: round2(sum(rows.map(r => r.due))) } }).filter(g => g.rows.length)

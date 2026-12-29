@@ -11,7 +11,7 @@ export function DonationsPage() {
   const { d, admin } = useStore(), events = sortedEvents(d).reverse(), [id, setId] = useState((openEvent(d) ?? events[0])?.id), [q, setQ] = useState(''), [edit, setEdit] = useState<Donation | 'new'>()
   const ev = d.events.find(e => e.id === id); if (!ev) return <Empty text={t('noEvent')} />
   const can = admin && !ev.closed, all = d.donations.filter(x => x.event_id === ev.id), sum = (r: Donation[]) => r.reduce((a, x) => a + x.amount, 0)
-  const rows = all.filter(x => hit(q, x.donor, x.mobile, x.remarks)).sort((a, b) => b.donated_on.localeCompare(a.donated_on) || b.id - a.id)
+  const rows = all.filter(x => { const m = d.members.find(m => m.id === x.member_id); return hit(q, x.donor, x.mobile, x.remarks, m?.name, m?.name_en, m?.code) }).sort((a, b) => b.donated_on.localeCompare(a.donated_on) || b.id - a.id)
   return <>
     <section className="card slim"><div className="row"><select aria-label={t('event')} value={ev.id} onChange={e => setId(+e.target.value)}>{events.map(e => <option key={e.id} value={e.id}>{e.title} · {t(e.legacy ? 'history' : e.closed ? 'closed' : 'open')}</option>)}</select><strong className="big">{inr(sum(all))}</strong></div><small>{all.length} {t('donations')}</small></section>
     {all.length > 0 && <Summary id="donations"><Tiles list={[[t('total'), inr(sum(all)), 'main', `${all.length} ${t('people')}`], [t('fromMembers'), inr(sum(all.filter(x => x.member_id))), 'in', `${all.filter(x => x.member_id).length} ${t('people')}`], [t('fromOthers'), inr(sum(all.filter(x => !x.member_id))), 'in', `${all.filter(x => !x.member_id).length} ${t('people')}`]]} /></Summary>}
