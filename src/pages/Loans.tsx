@@ -30,7 +30,7 @@ export function LoansPage() {
   const book = ev && loanBook(d, ev)
   // returned in full at this event and nothing given back yet
   const canGive = (l: Loan) => admin && ev && l.settled && l.settled_event_id === ev.id && l.principal_repaid === l.principal && !l.topup && !d.loan_terms.some(x => x.borrower_id === l.borrower_id && x.event_id === ev.id && !x.parent_id)
-  const list = (show === 'done' ? done : show === 'pending' ? pend?.loans ?? [] : activeLoans(d)).filter(l => hit(q, person(l).name, person(l).mobile))
+  const list = (show === 'done' ? done : show === 'pending' ? pend?.loans ?? [] : activeLoans(d)).filter(l => { const b = person(l), m = d.members.find(m => m.id === b.member_id); return hit(q, b.name, b.mobile, m?.name, m?.name_en, m?.code) })
   return <>
     {!book?.rows.length && <section className="card slim stats"><div><small>{t('onLoan')}</small><b>{inr(outstanding(d))}</b></div><div><small>{t('interestPending')}</small><b>{inr(pend?.amount ?? 0)}</b></div></section>}
     {book && book.rows.length > 0 && <Summary id="loans" title={`${t('loanSummary')} · ${ev!.title}`}><Tiles list={[...loanTiles(book, true), [t('interestPending'), inr(round2(pend!.amount)), 'due', `${pend!.loans.length} ${t('loans')}`]]} /><Counts book={book} /></Summary>}

@@ -26,7 +26,7 @@ function sounds(v: string) {
 }
 function alike(token: string, v: string) {
   if (/\d/.test(token) || (TA.test(token) && TA.test(v))) return false
-  const q = [...new Set([fold(token), fold(token).replace(/svam/g, 'sam')])].filter(Boolean)
+  const f = fold(token), q = [...new Set([f, f.replace(/svam/g, 'sam'), f.replace(/ir$/, 'ar'), f.replace(/iam$/, 'ian')])].filter(Boolean)
   // One or two letters match the start of a word only, or nearly every name would be listed.
   return q.some(s => sounds(v).some(w => s.length < 3 ? w.some(x => x.startsWith(s)) : w.join('').includes(s)))
 }
