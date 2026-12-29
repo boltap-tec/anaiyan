@@ -59,3 +59,10 @@ test('return everything and take a loan again, with unpaid interest carried forw
   await q('select undo_loan(1)'); await settle(q, 1, 8, 3000, 30000, 20000)
   r = await terms(q); assert.equal(r.length, 2); assert.deepEqual([r[1].p, r[1].a], [20000, 600])
 })
+test('collector: kept with the loan, cleared when the payment is undone, refused for viewers', async () => {
+  const { as, q } = await fresh(), pay = () => q(`select settle_loan(p_term => 1, p_event => 1, p_months => 0, p_interest_paid => 0, p_repaid => 0, p_topup => 0, p_date => '2026-01-02', p_by => 'One', p_mobile => '9000000001')`), give = () => q(`select give_loan(p_event => 1, p_borrower => 1, p_amount => 100, p_date => '2026-01-01', p_by => 'Two', p_mobile => null)`)
+  await as('9000000002'); await assert.rejects(give(), /Only an admin/)
+  await as('9000000001'); await give(); await pay(); const row = async () => (await q('select given_by, paid_by, paid_mobile from loan_terms where id = 1'))[0]
+  assert.deepEqual(await row(), { given_by: 'Two', paid_by: 'One', paid_mobile: '9000000001' }); await q('select undo_loan(1)'); assert.deepEqual(await row(), { given_by: 'Two', paid_by: null, paid_mobile: null })
+  await as('9000000002'); await assert.rejects(pay(), /Only an admin/)
+})

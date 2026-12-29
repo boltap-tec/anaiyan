@@ -8,10 +8,10 @@ import type { Ev } from '../types'
 import { LateTaxSheet } from './LateTax'
 import { OrderButton } from './Order'
 import { Summary, Tiles } from './Summary'
-import { Avatar, Bar, Chips, Confirm, Empty, Field, Form, hit, Money, SearchBox, Sheet } from '../ui'
+import { Avatar, Bar, Chips, Confirm, Empty, Field, Form, hit, Money, SearchBox, Sheet, collected, signedIn, usePerson } from '../ui'
 const owes = (old: OldDue[]) => round2(old.reduce((a, o) => a + o.due, 0))
 export function CollectPage() {
-  const { d, admin, act } = useStore(), events = sortedEvents(d).reverse()
+  const { d, admin, act, me } = useStore(), events = sortedEvents(d).reverse()
   const [evId, setEv] = useState((openEvent(d) ?? events[0])?.id), [q, setQ] = useState(''), [show, setShow] = useState<'all' | 'pending' | 'paid' | 'old'>('all'), [pick, setPick] = useState<number>(), [busy, setBusy] = useState<number>()
   const ev = d.events.find(e => e.id === evId); if (!ev) return <Empty text={t('noEvent')} />
   const rows = taxRows(d, ev), fam = rows.filter(r => r.member.kind === 'member'), paid = fam.filter(r => r.status === 'paid').length, got = taxReceived(d, ev), can = admin && !ev.closed, old = admin && ev.closed
@@ -20,7 +20,7 @@ export function CollectPage() {
   // this event's own tax, whenever it was paid; old tax received at this event is shown by itself
   const own = round2(rows.reduce((a, r) => a + r.amount, 0)), due = round2(rows.reduce((a, r) => a + r.due, 0)), unpaid = rows.filter(r => r.due > 0).length, count = (n: number) => `${n} ${t('people')}`, lateN = new Set(d.late_tax.filter(x => x.event_id === ev.id).map(x => x.member_id)).size
   const sel = rows.find(r => r.member.id === pick)
-  const quick = async (id: number, amount: number) => { if (busy) return; setBusy(id); await act(() => api.insert('tax_payments', { event_id: ev.id, member_id: id, amount, paid_on: ev.event_date })); setBusy(undefined) }
+  const quick = async (id: number, amount: number) => { if (busy) return; setBusy(id); await act(() => api.insert('tax_payments', { event_id: ev.id, member_id: id, amount, paid_on: ev.event_date, ...collected(signedIn(d, me)) })); setBusy(undefined) }
   return <>
     <section className="card slim"><div className="row"><select aria-label={t('event')} value={ev.id} onChange={e => setEv(+e.target.value)}>{events.map(e => <option key={e.id} value={e.id}>{e.title} · {t(e.closed ? 'closed' : 'open')}</option>)}</select><strong className="big">{inr(got.total)}</strong></div>
       <Bar part={paid} whole={fam.length} /><small>{paid} / {fam.length} {t('paid')}{got.late > 0 && ` · ${t('lateTax')}: ${inr(got.late)}`}{oldSum > 0 && ` · ${t('oldTaxPending')}: ${inr(oldSum)}`}</small></section>
@@ -43,6 +43,7 @@ function TaxForm({ row, ev, old, can, onClose }: { row: ReturnType<typeof taxRow
   const { d, act, toast } = useStore(), { member: m, pay } = row
   const [amount, setAmount] = useState(String(pay?.amount ?? (m.kind === 'other' ? '' : row.due))), [on, setOn] = useState(pay?.paid_on ?? ev.event_date), [lateOn, setLateOn] = useState(ev.event_date)
   const [pick, setPick] = useState<Mode>(row.status === 'paid' ? 'old' : 'both'), [typed, setTyped] = useState<Record<number, string>>({})
+  const who = usePerson(pay && { by: pay.collected_by, mobile: pay.collected_mobile }), whoOld = usePerson()   // old tax collected now is a new entry, whoever took this event's tax
   const modes: [Mode, string][] = !old.length ? [['new', t('newOnly')]] : [...(row.due > 0 ? [['both', t('oldAndNew')] as [Mode, string]] : []), ['new', pay ? ev.title : t('newOnly')], ['old', t('oldOnly')]]
   const mode = modes.some(([k]) => k === pick) ? pick : modes[0][0]
   const lines = [...old, ...(mode === 'both' ? [{ ev, due: row.due }] : [])], value = (l: OldDue) => typed[l.ev.id] ?? String(l.due), total = round2(lines.reduce((a, l) => a + +value(l), 0))
@@ -51,11 +52,12 @@ function TaxForm({ row, ev, old, can, onClose }: { row: ReturnType<typeof taxRow
   const collect = async () => {
     if (total <= 0) return toast(t('enterAmount'), true)
     if (await act(async () => {
+      const by = collected(whoOld.value())
       for (const l of lines) {
         const n = +value(l); if (!n) continue
-        if (l.ev.id !== ev.id) await api.insert('late_tax', { tax_event_id: l.ev.id, member_id: m.id, event_id: ev.id, amount: n, paid_on: lateOn })
-        else if (pay) await api.update('tax_payments', { id: pay.id }, { amount: round2(pay.amount + n), paid_on: lateOn })
-        else await api.insert('tax_payments', { event_id: ev.id, member_id: m.id, amount: n, paid_on: lateOn })
+        if (l.ev.id !== ev.id) await api.insert('late_tax', { tax_event_id: l.ev.id, member_id: m.id, event_id: ev.id, amount: n, paid_on: lateOn, ...by })
+        else if (pay) await api.update('tax_payments', { id: pay.id }, { amount: round2(pay.amount + n), paid_on: lateOn, ...by })
+        else await api.insert('tax_payments', { event_id: ev.id, member_id: m.id, amount: n, paid_on: lateOn, ...by })
         setTyped(v => ({ ...v, [l.ev.id]: '' }))   // if a later line fails, trying again must not record this one twice
       }
     })) onClose()
@@ -65,12 +67,13 @@ function TaxForm({ row, ev, old, can, onClose }: { row: ReturnType<typeof taxRow
     {old.length > 0 && <dl className="result">{row.due > 0 && <div><dt>{ev.title}</dt><dd>{inr(row.due)}</dd></div>}{old.map(o => <div key={o.ev.id}><dt>{o.ev.title} · {t('oldTax')}</dt><dd>{inr(o.due)}</dd></div>)}<div className="main"><dt>{t('pending')}</dt><dd>{inr(round2(row.due + owes(old)))}</dd></div></dl>}
     {can && modes.length > 1 && <Chips value={mode} onChange={setPick} options={modes} />}
     {!can ? <p className="big">{row.amount ? inr(row.amount) : t('pending')}</p> : mode === 'new' ? <Form label={t('save')} extra={pay && <Confirm label={t('remove')} sure={t('confirmRemove')} onYes={async () => { if (await act(() => api.remove('tax_payments', { id: pay.id }))) onClose() }} />}
-      onSubmit={async () => { const v = { amount: +amount, paid_on: on }; if (await act(() => pay ? api.update('tax_payments', { id: pay.id }, v) : api.insert('tax_payments', { ...v, event_id: ev.id, member_id: m.id }))) onClose() }}>
-      <div className="two"><Field label={t('amount')}><Money required value={amount} onChange={setAmount} /></Field><Field label={t('date')}><input type="date" required value={on} onChange={e => setOn(e.target.value)} /></Field></div></Form>
+      onSubmit={async () => { if (await act(async () => { const v = { amount: +amount, paid_on: on, ...collected(who.value()) }; return pay ? api.update('tax_payments', { id: pay.id }, v) : api.insert('tax_payments', { ...v, event_id: ev.id, member_id: m.id }) })) onClose() }}>
+      <div className="two"><Field label={t('amount')}><Money required value={amount} onChange={setAmount} /></Field><Field label={t('date')}><input type="date" required value={on} onChange={e => setOn(e.target.value)} /></Field></div>{who.fields(t('receivedBy'))}</Form>
       : <Form label={`${t('collectOld')} · ${inr(total)}`} onSubmit={collect}>
         <div className="two">{lines.map(l => <Field key={l.ev.id} label={l.ev.id === ev.id ? l.ev.title : `${l.ev.title} · ${t('oldTax')}`}><Money max={l.due} value={value(l)} onChange={v => setTyped(x => ({ ...x, [l.ev.id]: v }))} /></Field>)}
           <Field label={t('date')}><input type="date" required value={lateOn} onChange={e => setLateOn(e.target.value)} /></Field></div>
+        {whoOld.fields(t('receivedBy'))}
         <p className="note">{t('lateInto')}: <b>{ev.title}</b></p></Form>}
-    {got.length > 0 && <div><h3>{t('lateTax')}</h3><ul className="plain">{got.map(l => <li key={l.id}><span>{inr(l.amount)} <small>{d.events.find(e => e.id === l.tax_event_id)?.title} · {day(l.paid_on)}</small></span>{can && <Confirm label={t('remove')} sure={t('confirmRemove')} onYes={() => act(() => api.remove('late_tax', { id: l.id }))} />}</li>)}</ul></div>}
+    {got.length > 0 && <div><h3>{t('lateTax')}</h3><ul className="plain">{got.map(l => <li key={l.id}><span>{inr(l.amount)} <small>{d.events.find(e => e.id === l.tax_event_id)?.title} · {day(l.paid_on)}{l.collected_by && ` · ${l.collected_by}`}</small></span>{can && <Confirm label={t('remove')} sure={t('confirmRemove')} onYes={() => act(() => api.remove('late_tax', { id: l.id }))} />}</li>)}</ul></div>}
   </Sheet>
 }

@@ -1,4 +1,4 @@
-import type { Cash, Data, Ev, Loan } from './types.ts'
+import type { Data, Ev, Loan } from './types.ts'
 const sum = (n: number[]) => n.reduce((a, b) => a + b, 0)
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 
@@ -105,19 +105,35 @@ export function bookParts(b: ReturnType<typeof eventBook>) {
   const receipts = round2(b.receipts - (repaid?.total ?? 0)), payments = round2(b.payments - (lent?.total ?? 0)), net = round2(receipts - payments)
   return { income: b.income.filter(g => g !== repaid), expense: b.expense.filter(g => g !== lent), receipts, payments, net, left: round2((b.opening ?? 0) + net), repaid, lent, loans: !!(repaid || lent) }
 }
-export type Spender = { key: string; name: string; mobile: string | null; lines: Cash[]; receipts: number; payments: number }
-/** Typed cash book entries of these events, person by person. One phone number is one login, whatever name was typed with it; entries without a name or number come last. */
+export type SpendLine = { event_id: number; date: string; auto?: Group['auto']; kind: string; name: string; note?: string | null; by?: string | null; mobile?: string | null; receipt: number; payment: number }
+export type SpendGroup = { key: string; auto?: Group['auto']; kind: string; lines: SpendLine[]; receipts: number; payments: number }
+export type Spender = { key: string; name: string; mobile: string | null; count: number; groups: SpendGroup[]; receipts: number; payments: number }
+/** Every rupee taken or given at these events, person by person and by what it was for; the totals are those of eventFlow. One phone number is one login, whatever name was typed with it; entries without a name or number come last. */
 export function spendBook(d: Data, evs: Ev[]) {
-  const at = new Map(evs.map(e => [e.id, e.event_date])), all = new Map<string, Cash[]>()
-  for (const c of d.cash_entries.filter(c => at.has(c.event_id)).sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.id - b.id)) {
-    const key = cleanMobile(c.spent_mobile ?? '') ?? (c.spent_by?.trim().toLowerCase() || ''); all.set(key, [...(all.get(key) ?? []), c])
+  const at = new Set(evs.map(e => e.id)), live = new Map(evs.filter(e => !e.legacy).map(e => [e.id, e])), lines: SpendLine[] = [], all = new Map<string, SpendLine[]>()
+  const member = (id: number) => d.members.find(m => m.id === id), borrower = (l: Loan) => d.borrowers.find(b => b.id === l.borrower_id)?.name ?? ''
+  const put = (auto: Group['auto'], receipt: number, payment: number, x: Omit<SpendLine, 'auto' | 'kind' | 'receipt' | 'payment'>) => { if (receipt || payment) lines.push({ ...x, auto, kind: '', receipt, payment }) }
+  const taken = (x: { collected_by?: string | null; collected_mobile?: string | null }) => ({ by: x.collected_by, mobile: x.collected_mobile })
+  for (const x of d.tax_payments) if (live.has(x.event_id)) put('taxCollected', x.amount, 0, { event_id: x.event_id, date: x.paid_on, name: member(x.member_id)?.name ?? '', note: member(x.member_id)?.code, ...taken(x) })
+  for (const x of d.late_tax) if (live.has(x.event_id)) put('lateTax', x.amount, 0, { event_id: x.event_id, date: x.paid_on, name: member(x.member_id)?.name ?? '', note: d.events.find(e => e.id === x.tax_event_id)?.title, ...taken(x) })
+  for (const x of d.donations) if (live.has(x.event_id)) put('donations', x.amount, 0, { event_id: x.event_id, date: x.donated_on, name: x.donor, note: x.remarks, ...taken(x) })
+  for (const l of d.loan_terms) {
+    const ev = l.settled_event_id != null && live.get(l.settled_event_id)
+    if (ev) { const x = { event_id: ev.id, date: l.paid_on ?? ev.event_date, name: borrower(l), by: l.paid_by, mobile: l.paid_mobile }; put('interestPaid', l.interest_paid, 0, x); put('loanRepaid', l.principal_repaid, 0, x); put('loanGiven', 0, l.topup, x) }
+    if (!l.parent_id && live.has(l.event_id)) put('loanGiven', 0, given(l), { event_id: l.event_id, date: l.start_date, name: borrower(l), by: l.given_by, mobile: l.given_mobile })
   }
-  const people = [...all].map(([key, lines]): Spender => {
-    const mobile = cleanMobile(key), typed = [...lines].reverse().find(l => l.spent_by)?.spent_by ?? ''
+  for (const c of d.cash_entries) if (at.has(c.event_id)) lines.push({ event_id: c.event_id, date: c.entry_date, kind: c.category, name: c.remarks ?? '', by: c.spent_by, mobile: c.spent_mobile, receipt: c.receipt, payment: c.payment })
+  for (const l of lines.sort((a, b) => a.date.localeCompare(b.date))) { const key = cleanMobile(l.mobile ?? '') ?? (l.by?.trim().toLowerCase() || ''); all.set(key, [...(all.get(key) ?? []), l]) }
+  const totals = (r: { receipt: number; payment: number }[]) => ({ receipts: round2(sum(r.map(l => l.receipt))), payments: round2(sum(r.map(l => l.payment))) })
+  const order: SpendLine['auto'][] = ['taxCollected', 'lateTax', 'donations', 'interestPaid', 'loanRepaid', 'loanGiven']
+  const people = [...all].map(([key, own]): Spender => {
+    const mobile = cleanMobile(key), typed = [...own].reverse().find(l => l.by)?.by ?? ''
     const known = mobile && (d.app_users.find(u => u.mobile === mobile)?.name || d.members.find(m => cleanMobile(m.mobile ?? '') === mobile)?.name)
-    return { key, name: known || typed, mobile, lines, receipts: round2(sum(lines.map(l => l.receipt))), payments: round2(sum(lines.map(l => l.payment))) }
-  }).sort((a, b) => +!a.key - +!b.key || b.payments - a.payments || b.receipts - a.receipts || a.name.localeCompare(b.name))
-  return { people, receipts: round2(sum(people.map(p => p.receipts))), payments: round2(sum(people.map(p => p.payments))) }
+    const nth = (l: SpendLine) => l.auto ? order.indexOf(l.auto) : l.receipt ? 6 : 7, id = (l: SpendLine) => `${nth(l)}${l.kind}`
+    const groups = [...new Set(own.map(id))].sort().map((k): SpendGroup => { const r = own.filter(l => id(l) === k); return { key: k, auto: r[0].auto, kind: r[0].kind, lines: r, ...totals(r) } })
+    return { key, name: known || typed, mobile, count: own.length, groups, ...totals(own) }
+  }).sort((a, b) => +!a.key - +!b.key || b.receipts + b.payments - a.receipts - a.payments || a.name.localeCompare(b.name))
+  return { people, ...totals(lines) }
 }
 /** The fund's opening cash that makes this event start with the money really in hand. Every event moves by the same difference. */
 export const openingCashFor = (d: Data, ev: Ev, actual: number) => round2(d.settings[0].opening_cash + actual - (eventBook(d, ev).opening ?? actual))

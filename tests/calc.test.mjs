@@ -95,11 +95,19 @@ test('arranged order: kept through renewals, new people come last, hidden ones k
   assert.deepEqual(c.moveTo([1, 2, 3, 4], 3, 0), [4, 1, 2, 3]); assert.deepEqual(c.moveTo([1, 2, 3, 4], 0, 2), [2, 3, 1, 4])
   assert.deepEqual(c.mergeOrder([5, 1, 7, 2], [1, 2, 8], [8, 2, 1]), [5, 8, 7, 2, 1]); assert.deepEqual(c.mergeOrder([], [1, 2], [2, 1]), [2, 1])
 })
-test('spend by login: one number is one person, names without a number stand alone, unnamed last, totals match the cash book', () => {
-  const d = base(), e = (id, spent_by, spent_mobile, payment, receipt = 0, event_id = 2) => ({ id, event_id, entry_date: '2026-12-27', category: 'Food', receipt, payment, spent_by, spent_mobile })
-  d.members[0].name = 'One'; d.members[0].mobile = '+91 90000 00001'
+test('by login: one number is one person, unnamed last, and tax, donations, interest and loans add up to the event', () => {
+  const d = base(), ev = d.events[1], e = (id, spent_by, spent_mobile, payment, receipt = 0, event_id = 2) => ({ id, event_id, entry_date: '2026-12-27', category: 'Food', receipt, payment, spent_by, spent_mobile }), one = { collected_by: 'One', collected_mobile: '9000000001' }
+  d.members[0].name = 'One'; d.members[0].mobile = '+91 90000 00001'; d.borrowers = [{ id: 1, name: 'B1' }]
   d.cash_entries = [e(1, null, null, 999), e(2, 'One', '9000000001', 100.1), e(3, 'Helper', '9000000001', 200.2), e(4, 'Two', null, 50), e(5, ' two', null, 0, 30), e(6, 'One', '9000000001', 7, 0, 1)]
-  const b = c.spendBook(d, [d.events[1]]), f = c.eventFlow(d, d.events[1])
-  assert.deepEqual(b.people.map(p => [p.name, p.mobile, p.lines.length, p.receipts, p.payments]), [['One', '9000000001', 2, 0, 300.3], [' two', null, 2, 30, 50], ['', null, 1, 0, 999]])
-  assert.deepEqual([b.receipts, b.payments], [f.manualIn, c.round2(f.manualOut)]); assert.equal(c.spendBook(d, d.events).people[1].name, ' two'); assert.equal(c.spendBook(d, d.events).people[0].payments, 307.3)
+  d.tax_payments.forEach(x => { x.paid_on = '2026-12-27' })
+  let b = c.spendBook(d, [ev])
+  const cash = p => p.groups.filter(g => !g.auto).map(g => [g.kind, g.lines.length, g.receipts, g.payments]), who = k => b.people.find(p => p.key === k)
+  assert.deepEqual(cash(who('9000000001')), [['Food', 2, 0, 300.3]]); assert.deepEqual(cash(who('two')), [['Food', 1, 30, 0], ['Food', 1, 0, 50]]); assert.equal(b.people.at(-1).key, '')
+  Object.assign(d.tax_payments[0], one)
+  d.late_tax = [{ id: 1, tax_event_id: 1, member_id: 2, event_id: 2, amount: 300, paid_on: '2026-12-27', ...one }]; d.donations = [{ id: 1, event_id: 2, donor: 'D', amount: 1001, donated_on: '2026-12-27', ...one }]
+  d.loan_terms = [loan({ settled: true, settled_event_id: 2, interest_paid: 3150, principal_repaid: 30000, topup: 20000, paid_on: '2026-12-27', given_by: 'Two', given_mobile: '9000000002', paid_by: 'One', paid_mobile: '9000000001' }), loan({ id: 2, event_id: 2, parent_id: 1, principal: 20000 }), loan({ id: 3, event_id: 2, principal: 5000, given_by: 'Two', given_mobile: '9000000002' })]
+  b = c.spendBook(d, [ev]); const f = c.eventFlow(d, ev), p = who('9000000001')
+  assert.deepEqual(p.groups.filter(g => g.auto).map(g => [g.auto, g.receipts, g.payments]), [['taxCollected', 500, 0], ['lateTax', 300, 0], ['donations', 1001, 0], ['interestPaid', 3150, 0], ['loanRepaid', 30000, 0], ['loanGiven', 0, 20000]])
+  assert.equal(p.name, 'One'); assert.deepEqual([who('9000000002').receipts, who('9000000002').payments], [0, 5000])   // the old loan was given at an earlier event
+  assert.deepEqual([b.receipts, b.payments], [c.round2(f.receipts), c.round2(f.payments)]); const all = c.spendBook(d, d.events); assert.equal(all.payments, c.round2(f.payments + 7))
 })

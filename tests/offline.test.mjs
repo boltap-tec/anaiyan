@@ -25,7 +25,7 @@ test('the phone and the server reach the same accounts from the same changes', a
     d = replay(d, o); const r = await send(o)
     if (o.name === 'give_loan') d = { ...d, loan_terms: d.loan_terms.map(l => l.id === o.match.id ? { ...l, id: r.id } : l) }
   }
-  const settle = (p_term, p_interest_paid, p_repaid, p_topup, p_months = 4) => op('rpc', 'settle_loan', { p_term, p_event: 2, p_months, p_interest_paid, p_repaid, p_topup, p_date: '2026-05-01' })
+  const settle = (p_term, p_interest_paid, p_repaid, p_topup, p_months = 4) => op('rpc', 'settle_loan', { p_term, p_event: 2, p_months, p_interest_paid, p_repaid, p_topup, p_date: '2026-05-01', p_by: 'One', p_mobile: '9000000001' })
   await both(op('insert', 'tax_payments', { event_id: 2, member_id: 1, amount: 500, paid_on: '2026-05-01' }))
   await both(op('insert', 'tax_payments', { event_id: 2, member_id: 1, amount: 500, paid_on: '2026-05-01' }), /duplicate key/)
   await both(op('insert', 'tax_payments', { event_id: 1, member_id: 1, amount: 500, paid_on: '2026-05-01' }), /closed/)
@@ -34,16 +34,17 @@ test('the phone and the server reach the same accounts from the same changes', a
   await both(op('insert', 'categories', { name: 'Flowers', kind: 'payment' }))
   const bill = op('insert', 'cash_entries', { event_id: 2, entry_date: '2026-05-01', category: 'Flowers', receipt: 0, payment: 250.5, remarks: null, attachment_path: null }); await both(bill)
   await both(op('update', 'cash_entries', { payment: 300, remarks: 'x', spent_by: 'One', spent_mobile: '9000000001' }, { id: bill.row.id })); await both(op('remove', 'categories', {}, { name: 'Flowers' }), /foreign key/)
-  await both(op('insert', 'donations', { event_id: 2, donor: 'D', mobile: null, member_id: null, amount: 100, donated_on: '2026-05-01', remarks: null }))
+  await both(op('insert', 'donations', { event_id: 2, donor: 'D', mobile: null, member_id: null, amount: 100, donated_on: '2026-05-01', remarks: null, collected_by: 'One', collected_mobile: '9000000001' }))
   await both(op('update', 'cash_entries', { payment: 1 }, { id: 5 }), /no longer exists/)
   await both(settle(1, 1800, 30000, 50000)); await both(settle(1, 1800, 0, 0), /already settled/)
   await both(op('rpc', 'undo_loan', { p_term: 1 })); await both(settle(1, 1801, 0, 0), /more than the interest due/); await both(settle(1, 1000, 30000, 0), /Collect all/); await both(settle(1, 1000, 10000, 0))
-  await both(settle(2, 600, 10000, 0)); const give = op('rpc', 'give_loan', { p_event: 2, p_borrower: 2, p_amount: 25000, p_date: '2026-05-01' }); await both(give)
+  await both(settle(2, 600, 10000, 0)); const give = op('rpc', 'give_loan', { p_event: 2, p_borrower: 2, p_amount: 25000, p_date: '2026-05-01', p_by: 'Two', p_mobile: null }); await both(give)
   const mine = d.loan_terms.find(l => l.principal === 25000).id
   await both(op('rpc', 'edit_loan', { p_term: mine, p_principal: 20000 })); await both(op('rpc', 'undo_loan', { p_term: mine })); await both(op('rpc', 'give_loan', { p_event: 2, p_borrower: 2, p_amount: 7000, p_date: '2026-05-02' }))
   await both(op('insert', 'borrowers', { name: 'B3', mobile: null })); await both(op('update', 'settings', { opening_cash: 77 }, { id: 1 })); await both(op('update', 'settings', { loan_order: [2, 1] }, { id: 1 })); await both(op('update', 'settings', { tax_order: [2, 1] }, { id: 1 })); await both(op('update', 'settings', { tax_order: [] }, { id: 1 }))
   await both(op('insert', 'events', { title: 'E3', event_date: '2026-06-01', tax_amount: 500, interest_months: 1, message: null }), /one_open_event/)
   await both(op('update', 'events', { closed: true }, { id: 2 })); await both(op('remove', 'cash_entries', {}, { id: bill.row.id }), /closed/)
+  assert.deepEqual([d.loan_terms.find(l => l.id === 1).paid_by, d.loan_terms.find(l => l.id === 1).paid_mobile], ['One', '9000000001'])
   assert.deepEqual(plain(d), plain(await load()))
 })
 test('a change sent twice counts once, and only for the chosen login', async () => {

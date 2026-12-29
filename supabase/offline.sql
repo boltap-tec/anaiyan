@@ -38,7 +38,12 @@ begin
   v := public.sync_claim(p_key);
   if v is not null then return v; end if;
   if p_kind = 'rpc' then
-    if p_name = 'give_loan' then
+    -- the forms with a name come from collector.sql
+    if p_name = 'give_loan' and p_row ? 'p_by' then
+      v := jsonb_build_object('id', public.give_loan((p_row->>'p_event')::bigint, (p_row->>'p_borrower')::bigint, (p_row->>'p_amount')::numeric, (p_row->>'p_date')::date, p_row->>'p_by', p_row->>'p_mobile'));
+    elsif p_name = 'settle_loan' and p_row ? 'p_by' then
+      perform public.settle_loan((p_row->>'p_term')::bigint, (p_row->>'p_event')::bigint, (p_row->>'p_months')::int, (p_row->>'p_interest_paid')::numeric, (p_row->>'p_repaid')::numeric, (p_row->>'p_topup')::numeric, (p_row->>'p_date')::date, p_row->>'p_by', p_row->>'p_mobile');
+    elsif p_name = 'give_loan' then
       v := jsonb_build_object('id', public.give_loan((p_row->>'p_event')::bigint, (p_row->>'p_borrower')::bigint, (p_row->>'p_amount')::numeric, (p_row->>'p_date')::date));
     elsif p_name = 'settle_loan' then
       perform public.settle_loan((p_row->>'p_term')::bigint, (p_row->>'p_event')::bigint, (p_row->>'p_months')::int, (p_row->>'p_interest_paid')::numeric, (p_row->>'p_repaid')::numeric, (p_row->>'p_topup')::numeric, (p_row->>'p_date')::date);

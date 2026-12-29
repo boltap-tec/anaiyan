@@ -7,7 +7,8 @@ const locked: Table[] = ['tax_payments', 'cash_entries', 'donations', 'late_tax'
 const unique: Partial<Record<Table, string[]>> = { tax_payments: ['event_id', 'member_id'], events: ['title'], categories: ['name'], borrowers: ['name'], members: ['code'] }
 const defaults: Partial<Record<Table, object>> = {
   members: { name_en: null, mobile: null, photo_path: null, kind: 'member', active: true }, borrowers: { mobile: null, member_id: null }, events: { message: null, closed: false, legacy: false },
-  categories: { system: false }, cash_entries: { receipt: 0, payment: 0, remarks: null, attachment_path: null, legacy_attachment: null, spent_by: null, spent_mobile: null }, donations: { member_id: null, mobile: null, remarks: null } }
+  categories: { system: false }, cash_entries: { receipt: 0, payment: 0, remarks: null, attachment_path: null, legacy_attachment: null, spent_by: null, spent_mobile: null }, donations: { member_id: null, mobile: null, remarks: null, collected_by: null, collected_mobile: null },
+  tax_payments: { collected_by: null, collected_mobile: null }, late_tax: { collected_by: null, collected_mobile: null } }
 const isClosed = (d: Data, id: number) => d.events.find(e => e.id === id)?.closed
 const mustBeOpen = (d: Data, id: number) => { if (isClosed(d, id) !== false) fail('This event is closed') }
 /** The database's own rules in small: gives the data as it will be after the change, or the same refusal the server would give. */
@@ -39,10 +40,10 @@ export function replay(d: Data, op: Op): Data {
   return { ...d, [table]: others }
 }
 function loans(d: Data, op: Op): Loan[] {
-  const a = op.row, all = d.loan_terms, blank = { arrears: 0, settled: false, settled_event_id: null, paid_on: null, months: null, interest: null, interest_paid: 0, principal_repaid: 0, topup: 0 }
+  const a = op.row, all = d.loan_terms, blank = { arrears: 0, settled: false, settled_event_id: null, paid_on: null, months: null, interest: null, interest_paid: 0, principal_repaid: 0, topup: 0, paid_by: null, paid_mobile: null }
   if (op.name === 'give_loan') {
     mustBeOpen(d, a.p_event); if (!(a.p_amount > 0)) fail('Principal must be more than zero')
-    return [...all, { ...blank, id: op.match.id, borrower_id: a.p_borrower, event_id: a.p_event, parent_id: null, start_date: a.p_date, principal: a.p_amount, lent: null }]
+    return [...all, { ...blank, id: op.match.id, borrower_id: a.p_borrower, event_id: a.p_event, parent_id: null, start_date: a.p_date, principal: a.p_amount, lent: null, given_by: a.p_by ?? null, given_mobile: a.p_mobile ?? null }]
   }
   const l = all.find(x => x.id === a.p_term); if (!l) return fail('Loan not found')
   const swap = (x: Loan) => all.map(o => o === l ? x : o)
@@ -53,8 +54,8 @@ function loans(d: Data, op: Op): Loan[] {
     const interest = r2(l.principal * d.settings[0].monthly_rate * a.p_months / 100), short = r2(l.arrears + interest - a.p_interest_paid), left = r2(l.principal - a.p_repaid + a.p_topup)
     if (short < 0) fail('Interest paid is more than the interest due')
     if (!left && short > 0) fail('Collect all the interest before closing the loan')
-    const paid = swap({ ...l, settled: true, settled_event_id: a.p_event, paid_on: a.p_date, months: a.p_months, interest, interest_paid: a.p_interest_paid, principal_repaid: a.p_repaid, topup: a.p_topup })
-    return left ? [...paid, { ...blank, id: op.match.id, borrower_id: l.borrower_id, event_id: a.p_event, parent_id: l.id, start_date: a.p_date, principal: left, arrears: short, lent: null }] : paid
+    const paid = swap({ ...l, settled: true, settled_event_id: a.p_event, paid_on: a.p_date, months: a.p_months, interest, interest_paid: a.p_interest_paid, principal_repaid: a.p_repaid, topup: a.p_topup, paid_by: a.p_by ?? null, paid_mobile: a.p_mobile ?? null })
+    return left ? [...paid, { ...blank, id: op.match.id, borrower_id: l.borrower_id, event_id: a.p_event, parent_id: l.id, start_date: a.p_date, principal: left, arrears: short, lent: null, given_by: null, given_mobile: null }] : paid
   }
   if (op.name === 'undo_loan') {
     if (l.settled) {

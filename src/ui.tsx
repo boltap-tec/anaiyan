@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { X, Camera, Images, Search } from 'lucide-react'
 import { api } from './api'
 import { cleanMobile } from './calc'
 import { t } from './i18n'
 import { useStore } from './store'
-import type { AppUser, Member } from './types'
+import type { AppUser, Data, Member } from './types'
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -80,6 +80,20 @@ export function PhotoInput({ label, path, onPath, max, saves }: { label: string;
 }
 export const FACE = 640   // longest side of a member photo: sharp in the app, light on mobile data
 export const isMe = (me: AppUser, m: Member) => cleanMobile(m.mobile ?? '') === me.mobile
+/** The person signed in, as kept beside the money they take or give. */
+export const signedIn = (d: Data, me: AppUser) => ({ by: me.name ?? d.members.find(m => isMe(me, m))?.name ?? null, mobile: me.mobile as string | null })
+/** Name and phone of whoever handled the money. A new entry starts with the person signed in; an earlier entry without a name is never given one by itself. */
+export function usePerson(old?: { by?: string | null; mobile?: string | null }) {
+  const { d, me } = useStore(), list = useId(), first = old ?? signedIn(d, me), [by, setBy] = useState(first.by ?? ''), [phone, setPhone] = useState(first.mobile ?? '')
+  const typeName = (v: string) => { setBy(v); const m = d.members.filter(m => m.active && m.name === v.trim()), n = m.length === 1 && cleanMobile(m[0].mobile ?? ''); if (n) setPhone(n) }
+  return {
+    value() { const mobile = phone.trim() ? cleanMobile(phone) : null; if (phone.trim() && !mobile) throw new Error(t('badMobile')); return { by: by.trim() || null, mobile } },
+    fields: (label: string) => <><div className="two"><Field label={label}><input required={!old} pattern=".*\S.*" maxLength={80} list={list} value={by} onChange={e => typeName(e.target.value)} /></Field><Field label={t('mobile')} help={t('spenderHelp')}><input type="tel" value={phone} onChange={e => setPhone(e.target.value)} /></Field></div>
+      <datalist id={list}>{[...new Set(d.members.filter(m => m.active && m.kind === 'member').map(m => m.name))].map(n => <option key={n} value={n} />)}</datalist></>,
+  }
+}
+/** The same person in the column names of tax, old tax and donations. */
+export const collected = (p: { by: string | null; mobile: string | null }) => ({ collected_by: p.by, collected_mobile: p.mobile })
 /** A member's photo, saved at once: admins change anyone's, members only their own. */
 export function MemberPhoto({ m }: { m: Member }) {
   const { admin, me, act } = useStore(), mine = isMe(me, m)

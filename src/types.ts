@@ -1,13 +1,13 @@
 export type Member = { id: number; code: string; name: string; name_en: string | null; mobile: string | null; photo_path: string | null; kind: 'member' | 'other'; active: boolean }
 export type Borrower = { id: number; name: string; mobile: string | null; member_id: number | null }
 export type Ev = { id: number; title: string; event_date: string; tax_amount: number; interest_months: number; message: string | null; closed: boolean; legacy: boolean }
-export type Tax = { id: number; event_id: number; member_id: number; amount: number; paid_on: string }
+export type Tax = { id: number; event_id: number; member_id: number; amount: number; paid_on: string; collected_by?: string | null; collected_mobile?: string | null }
 export type Category = { name: string; kind: 'receipt' | 'payment'; system: boolean }
 export type Cash = { id: number; event_id: number; entry_date: string; category: string; receipt: number; payment: number; remarks: string | null; attachment_path: string | null; legacy_attachment: string | null; spent_by?: string | null; spent_mobile?: string | null }
-export type Loan = { id: number; borrower_id: number; event_id: number; parent_id: number | null; start_date: string; principal: number; arrears: number; settled: boolean; settled_event_id: number | null; paid_on: string | null; months: number | null; interest: number | null; interest_paid: number; principal_repaid: number; topup: number; lent?: number | null }
+export type Loan = { id: number; borrower_id: number; event_id: number; parent_id: number | null; start_date: string; principal: number; arrears: number; settled: boolean; settled_event_id: number | null; paid_on: string | null; months: number | null; interest: number | null; interest_paid: number; principal_repaid: number; topup: number; lent?: number | null; given_by?: string | null; given_mobile?: string | null; paid_by?: string | null; paid_mobile?: string | null }
 export type Settings = { id: number; fund_name: string; monthly_rate: number; opening_cash: number; tax_order?: number[]; loan_order?: number[] }
 export type AppUser = { user_id: string; mobile: string; name: string | null; role: 'admin' | 'member'; must_change: boolean; offline?: boolean }
-export type Donation = { id: number; event_id: number; member_id: number | null; donor: string; mobile: string | null; amount: number; donated_on: string; remarks: string | null }
-export type LateTax = { id: number; tax_event_id: number; member_id: number; event_id: number; amount: number; paid_on: string }
+export type Donation = { id: number; event_id: number; member_id: number | null; donor: string; mobile: string | null; amount: number; donated_on: string; remarks: string | null; collected_by?: string | null; collected_mobile?: string | null }
+export type LateTax = { id: number; tax_event_id: number; member_id: number; event_id: number; amount: number; paid_on: string; collected_by?: string | null; collected_mobile?: string | null }
 export type Data = { late_tax: LateTax[]; donations: Donation[]; members: Member[]; borrowers: Borrower[]; events: Ev[]; tax_payments: Tax[]; categories: Category[]; cash_entries: Cash[]; loan_terms: Loan[]; settings: Settings[]; app_users: AppUser[] }
 export type Table = keyof Data
