@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, Paperclip, ReceiptText } from 'lucide-react'
+import { Plus, Paperclip, Pencil, ReceiptText } from 'lucide-react'
 import { api } from '../api'
 import { cashInHand, cleanMobile, eventBook, eventFlow, openEvent, openingCashFor, round2, sortedEvents } from '../calc'
 import { day, inr, t } from '../i18n'
@@ -21,7 +21,7 @@ export function CashPage() {
       {([['payment', 'out', book.expense, book.payments], ['receipt', 'in', book.income, book.receipts]] as const).map(([k, tone, groups, sum]) => groups.length > 0 && <div key={k} className={'cats ' + tone}><h3 className={tone}>{t(k)} · {inr(sum)}</h3>{groups.map(g => <div key={g.name}><div className="row"><span>{g.auto ? t(g.auto) : g.name} <small>{g.lines.length}</small></span><b>{inr(g.total)}</b></div><Bar part={g.total} whole={sum} /></div>)}</div>)}</Summary>}
     {ev.legacy && <p className="note">{t('oldNote')}</p>}{can && <button className="primary wide" onClick={() => setEdit('new')}><Plus />{t('addEntry')}</button>}
     <ul className="list">{auto.map(([k, v]) => <li key={k}><span className="who"><span><b>{t(k)}</b><small>{t('auto')}</small></span></span><b className={v > 0 ? 'in' : 'out'}>{inr(v)}</b></li>)}
-      {rows.map(c => <li key={c.id}><button className="who" onClick={() => setEdit(c)}><span><b>{c.category}</b><small>{day(c.entry_date)}{c.remarks && ` · ${c.remarks}`}{c.spent_by && ` · ${c.spent_by}`}</small></span></button>{c.attachment_path ? <button className="small billbtn" onClick={() => setBill(c)} aria-label={`${t('viewBill')} ${c.category}`}><ReceiptText size={18} />{t('bill')}</button> : c.legacy_attachment && <span title={t('oldBill')}><Paperclip size={16} aria-label={t('oldBill')} /></span>}<b className={c.receipt ? 'in' : 'out'}>{inr(c.receipt - c.payment)}</b></li>)}</ul>
+      {rows.map(c => <li key={c.id}><button className="who" onClick={() => setEdit(c)}><span><b>{c.category}</b><small>{day(c.entry_date)}{c.remarks && ` · ${c.remarks}`}{c.spent_by && ` · ${c.spent_by}`}</small></span></button>{c.attachment_path ? <button className="small billbtn" onClick={() => setBill(c)} aria-label={`${t('viewBill')} ${c.category}`}><ReceiptText size={18} />{t('bill')}</button> : c.legacy_attachment && <span title={t('oldBill')}><Paperclip size={16} aria-label={t('oldBill')} /></span>}<b className={c.receipt ? 'in' : 'out'}>{inr(c.receipt - c.payment)}</b>{can && <button className="icon" title={t('editDelete')} aria-label={`${t('editDelete')} ${c.category}`} onClick={() => setEdit(c)}><Pencil size={18} /></button>}</li>)}</ul>
     {!rows.length && !auto.length && <Empty />}
     {edit && <EntrySheet key={edit === 'new' ? 0 : edit.id} c={edit === 'new' ? undefined : edit} ev={ev} can={can} onClose={() => setEdit(undefined)} />}
     {bill && <PhotoSheet title={`${bill.category} · ${inr(bill.receipt || bill.payment)}`} path={bill.attachment_path!} onClose={() => setBill(undefined)} />}
